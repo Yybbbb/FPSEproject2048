@@ -1,0 +1,24 @@
+(** The board is a 4x4 grid of ints. 0 means empty. *)
+type t
+
+val new_game : unit -> t
+(** [new_game ()] is a fresh starting board. For now this can be hardcoded. *)
+
+val grid : t -> int array array
+(** [grid b] is the 4x4 matrix for rendering. Do not mutate it outside board.ml. *)
+
+val move_left  : t -> t
+val move_right : t -> t
+val move_up    : t -> t
+val move_down  : t -> t
+(** Each [move_*] should eventually:
+    - slide tiles
+    - merge equal touching tiles once
+    - fill zeros
+    For now you can just return [t] as-is so the UI compiles.
+*)
+
+val add_random_tile : t -> t
+(** After a successful move, spawn 2 or 4 in an empty cell.
+    For now, stub this as identity.
+*)

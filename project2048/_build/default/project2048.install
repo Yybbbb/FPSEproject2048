@@ -1,0 +1,5 @@
+lib: [
+  "_build/install/default/lib/project2048/META"
+  "_build/install/default/lib/project2048/dune-package"
+  "_build/install/default/lib/project2048/opam"
+]

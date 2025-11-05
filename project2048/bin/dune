@@ -1,0 +1,7 @@
+(executable
+ (name game2048)
+ (modules game2048)
+ (libraries core notty notty.unix project2048_lib)
+ (preprocess (pps ppx_jane)))
+
+
