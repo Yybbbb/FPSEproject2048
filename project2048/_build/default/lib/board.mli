@@ -6,7 +6,7 @@ val new_game : unit -> t
 
 val grid : t -> int array array
 (** [grid b] is the 4x4 matrix for rendering. Do not mutate it outside board.ml. *)
-
+val score : t -> int
 val move_left  : t -> t
 val move_right : t -> t
 val move_up    : t -> t
