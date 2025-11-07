@@ -66,6 +66,12 @@ let render_state (st : Board.t) : Notty.image =
 ;;
 
 
+(* TODO:
+1. Undo key
+2. total score / best score
+3. delete / swap tiles
+4. scale 5*5 *)
+
 
 (* main loop: draw -> wait for event -> update -> repeat *)
 let rec main_loop (term : Notty_unix.Term.t) (state : Board.t) : unit =

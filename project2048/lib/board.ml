@@ -44,7 +44,114 @@ let new_game () : t =
 
 (* --- movement stubs so the UI compiles --- *)
 let grid t = t.grid
-let move_left  t = t
-let move_right t = t
-let move_up    t = t
-let move_down  t = t
+
+(* movement and adjustment of gird for moving *)
+
+type direction = Left | Right | Up | Down
+
+let rev_grid (m : int array array) : int array array = 
+  let row_len = Array.length m in
+  let col_len = Array.length m.(0) in
+  let res = Array.init row_len ~f:(fun _ -> Array.create ~len:col_len 0) in
+  for i = 0 to row_len-1 do
+    for j = 0 to col_len-1 do
+      res.(i).(j) <- m.(i).(col_len-1-j)
+    done
+  done;
+  res
+
+(* let rev_grid (m : int array array) : int array array =
+  let row_len = Array.length m in
+  let col_len = Array.length m.(0) in
+  for i = 0 to row_len-1 do
+    for j = 0 to col_len/2 - 1 do
+      let tmp = m.(i).(j) in
+      m.(i).(j) <- m.(i).(col_len-1-j)
+      m.(i).(col_len-1-j) <- tmp
+    done
+  done;
+  grid *)
+
+let rotate_cw_grid (m : int array array) : int array array = 
+  let row_len = Array.length m in
+  let col_len = Array.length m.(0) in
+  let res = Array.init row_len ~f:(fun _ -> Array.create ~len:col_len 0) in
+  for i = 0 to row_len-1 do
+    for j = 0 to col_len-1 do
+      res.(j).(col_len-1-i) <- m.(i).(j)
+    done
+  done;
+  res
+
+let rotate_ccw_grid (m : int array array) : int array array = 
+  let row_len = Array.length m in
+  let col_len = Array.length m.(0) in
+  let res = Array.init row_len ~f:(fun _ -> Array.create ~len:col_len 0) in
+  for i = 0 to row_len-1 do
+    for j = 0 to col_len-1 do
+      res.(col_len-1-j).(i) <- m.(i).(j)
+    done
+  done;
+  res
+
+let adjust (dir : direction) (grid: int array array) : int array array = 
+  match dir with
+  | Left -> grid
+  | Right -> rev_grid grid
+  | Up -> rotate_ccw_grid grid
+  | Down -> rotate_cw_grid grid
+
+let unadjust (dir : direction) (grid: int array array) : int array array = 
+  match dir with
+  | Left -> grid
+  | Right -> rev_grid grid
+  | Up -> rotate_cw_grid grid
+  | Down -> rotate_ccw_grid grid
+  
+
+  
+let move_to_left (g : int array) : int array = 
+  let len = Array.length g in
+  let compress = Array.fold_right g ~init:[] ~f:(fun x acc -> if x <> 0 then x::acc else acc) in
+  let res = Array.create 0 ~len:len in
+  let rec fill i = function
+  | [] -> ()
+  | x :: xs -> res.(i) <- x; fill (i+1) xs
+  in
+  fill 0 compress;
+  res
+
+let merge_left (g : int array) : int array =
+  let len = Array.length g in
+  let res = Array.copy g in
+  let i = ref 0 in
+  while !i < len-1 do
+    if res.(!i) <> 0 && res.(!i) = res.(!i + 1) then begin
+      res.(!i) <- res.(!i) * 2;
+      res.(!i + 1) <- 0;
+      i := !i + 2  
+    end else
+      i := !i + 1
+  done;
+  res
+
+
+
+let movement_left (m: int array array) : int array array = 
+  Array.map m ~f:(fun row -> row |> move_to_left |> merge_left |> move_to_left)
+
+
+let move_dir (dir : direction) (t:t) : t = 
+  let m = t.grid in
+  let new_m = m |> adjust dir |> movement_left |> unadjust dir
+  in
+  {grid = new_m}
+
+let move_left  t = move_dir Left t
+let move_right t = move_dir Right t
+let move_up    t = move_dir Up t
+let move_down  t = move_dir Down t
+
+
+
+
