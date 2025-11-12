@@ -1,0 +1,4 @@
+(executable
+ (name dream_test)
+ (libraries dream))
+ 
