@@ -29,8 +29,7 @@ let draw_row (row : int list) : Notty.image =
 (* draw the whole 4x4 board *)
 let draw_board (b : Board.t) : Notty.image =
   Board.grid b
-  |> Array.to_list
-  |> List.map ~f:(fun arr -> Array.to_list arr |> draw_row)
+  |> List.map ~f:draw_row
   |> I.vcat
 ;;
 
@@ -52,7 +51,9 @@ let render_state (st : Board.t) : Notty.image =
 3. Check for fully compressed and don't add random tile if so
 4. total score / best score
 5. delete / swap tiles
-6. scale 5*5 *)
+6. scale 5*5 
+
+7. test cases*)
 
 (* main loop: draw -> wait for event -> update -> repeat *)
 let rec main_loop (term : Notty_unix.Term.t) (state : Board.t) : unit =
@@ -82,5 +83,4 @@ let () =
   main_loop term initial;
   Term.release term
 ;;
-
 

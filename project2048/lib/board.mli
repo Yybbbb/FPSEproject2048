@@ -4,8 +4,8 @@ type t
 val new_game : unit -> t
 (** [new_game ()] is a fresh starting board. For now this can be hardcoded. *)
 
-val grid : t -> int array array
-(** [grid b] is the 4x4 matrix for rendering. Do not mutate it outside board.ml. *)
+val grid : t -> int list list
+(** [grid b] is the 4x4 matrix for rendering expressed as a list of rows. *)
 val score : t -> int
 val move_left  : t -> t
 val move_right : t -> t
