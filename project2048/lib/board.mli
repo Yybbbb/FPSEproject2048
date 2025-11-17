@@ -22,3 +22,4 @@ val add_random_tile : t -> t
 (** After a successful move, spawn 2 or 4 in an empty cell.
     For now, stub this as identity.
 *)
+val undo : t -> t

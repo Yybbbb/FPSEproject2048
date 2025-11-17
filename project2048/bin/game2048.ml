@@ -40,7 +40,7 @@ let render_state (st : Board.t) : Notty.image =
     ; I.void 0 1
     ; draw_board st
     ; I.void 0 1
-    ; I.string A.(fg lightblue ++ bg black) "Use arrow keys to play, q to quit"
+    ; I.string A.(fg lightblue ++ bg black) "Use arrow keys to play, q to quit, u to undo (only once)"
     ; I.string A.(fg red ++ bg black) (Printf.sprintf "Score: %d" (Board.score st))  (* REPLACED “Testing123” *)
     ]
 ;;
@@ -61,6 +61,9 @@ let rec main_loop (term : Notty_unix.Term.t) (state : Board.t) : unit =
   Term.image term img;
   match Term.event term with
   | `Key (`ASCII 'q', _) -> ()
+  | `Key (`ASCII 'u', _) -> 
+    let st' = state |> Board.undo in
+    main_loop term st'
   | `Key (`Arrow `Left, _)  ->
       let st' = state |> Board.move_left  |> Board.add_random_tile in
       main_loop term st'
