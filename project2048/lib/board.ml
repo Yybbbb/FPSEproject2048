@@ -137,6 +137,29 @@ let move_dir (dir : direction) (t:t) : t =
 let undo (t: t) : t =
   {grid = t.prev_grid; score = t.prev_score; prev_grid = t.grid; prev_score = t.score}
 
+
+(* assert two row is equal
+  can be used in unchanged function *)
+let rec same_row (row1 : int list) (row2 : int list) : bool =
+  match row1, row2 with
+  | [], [] -> true
+  | x :: xs, y :: ys -> x = y && same_row xs ys
+  | _ -> false
+  
+
+let unchanged (old_t : t) (t: t) : bool = 
+  
+
+let end_game (t : t) : bool = 
+  let t_left = move_dir Left t in
+  let t_right = move_dir Right t in
+  let t_up = move_dir Up t in
+  let t_down = move_dir Down t in
+  if unchanged t t_left && unchanged t t_right && unchangedt t_up && unchanged t t_down
+    then true
+  else
+    false
+
 let move_left  t = move_dir Left t
 let move_right t = move_dir Right t
 let move_up    t = move_dir Up t
