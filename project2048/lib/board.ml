@@ -6,6 +6,7 @@ type t = {
   score : int;               (* NEW: running total score *)
   prev_grid : int list list;
   prev_score : int;
+  best_score : int
 }
 
 (* single RNG state for the whole module *)
@@ -49,15 +50,21 @@ let add_random_tile (t : t) : t =
       let idx = Random.State.int rng (List.length cells) in
       let r, c = List.nth_exn cells idx in
       let g = set_cell t.grid r c (spawn_value ()) in
-      { grid = g; score = t.score; prev_grid = t.prev_grid; prev_score = t.prev_score }
+      { grid = g; score = t.score; prev_grid = t.prev_grid; prev_score = t.prev_score; best_score = t.best_score }
 
 let new_game () : t =
   (* start from empty, then add two tiles; score starts at 0 *)
-  let t0 = { grid = empty_grid (); score = 0; prev_grid = empty_grid (); prev_score = 0 } in
+  let t0 = { grid = empty_grid (); score = 0; prev_grid = empty_grid (); prev_score = 0; best_score = 0 } in
   t0 |> add_random_tile |> add_random_tile
+
+let restart (t : t) : t = 
+  let t1 = { grid = empty_grid (); score = 0; prev_grid = empty_grid (); prev_score = 0; best_score = t.best_score } in
+  t1 |> add_random_tile |> add_random_tile
+
 
 let grid  t = t.grid
 let score t = t.score
+let best_score t = t.best_score
 
 (* movement and adjustment of grid for moving *)
 
@@ -132,33 +139,38 @@ let move_dir (dir : direction) (t:t) : t =
   let adjusted = adjust dir m in
   let moved_adjusted, gained = movement_left adjusted in
   let new_m = unadjust dir moved_adjusted in
-  { grid = new_m; score = t.score + gained; prev_grid = m; prev_score = t.score}
+  let new_score = Int.max (t.score + gained) t.best_score in
+
+  { grid = new_m; score = t.score + gained; prev_grid = m; prev_score = t.score; best_score = new_score}
 
 let undo (t: t) : t =
-  {grid = t.prev_grid; score = t.prev_score; prev_grid = t.grid; prev_score = t.score}
+  {grid = t.prev_grid; score = t.prev_score; prev_grid = t.grid; prev_score = t.score; best_score = t.best_score}
 
 
 (* assert two row is equal
   can be used in unchanged function *)
-let rec same_row (row1 : int list) (row2 : int list) : bool =
-  match row1, row2 with
-  | [], [] -> true
-  | x :: xs, y :: ys -> x = y && same_row xs ys
-  | _ -> false
+(* let same_row (row1 : int list) (row2 : int list) : bool =
+  List.equal (Int.equal) row1 row2 
   
 
-let unchanged (old_t : t) (t: t) : bool = 
-  
+(* check if two boards are identical (same grid and same score) *)
+let unchanged (old_t : t) (t : t) : bool =
+  let same_grid =
+    List.equal same_row old_t.grid t.grid
+  in
+  same_grid && Int.equal old_t.score t.score
 
-let end_game (t : t) : bool = 
-  let t_left = move_dir Left t in
+
+
+let end_game (t : t) : bool =
+  let t_left  = move_dir Left  t in
   let t_right = move_dir Right t in
-  let t_up = move_dir Up t in
-  let t_down = move_dir Down t in
-  if unchanged t t_left && unchanged t t_right && unchangedt t_up && unchanged t t_down
-    then true
-  else
-    false
+  let t_up    = move_dir Up    t in
+  let t_down  = move_dir Down  t in
+  unchanged t t_left
+  && unchanged t t_right
+  && unchanged t t_up
+  && unchanged t t_down *)
 
 let move_left  t = move_dir Left t
 let move_right t = move_dir Right t
