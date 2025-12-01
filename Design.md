@@ -125,6 +125,72 @@ The search is cut off at a maximum depth, where the board is evaluated using a h
 
 #### 6. An implementation plan: a list of the order in which you will implement features and by what date you hope to have them completed.
 
+### 2048 AI Solver Design (Expectimax)
+Goal
+Implement an AI agent for 2048 that chooses moves automatically, using a deterministic search algorithm (expectimax) with a heuristic evaluation function, integrated with the existing Board module.
+
+Public API
+
+type Ai.move = Left | Right | Up | Down
+
+Ai.best_move : ?max_depth:int -> ?time_budget:float -> Board.t -> move option
+
+Core Ideas
+
+Search model
+
+Game is modeled as alternating:
+
+Max nodes (player): choose one of {Left, Right, Up, Down}.
+
+Chance nodes (environment): a new tile (2 or 4) spawns at a random empty cell.
+
+We implement expectimax:
+
+Max node: take the move that maximizes expected value.
+
+Chance node: approximate expected value by sampling Board.add_random_tile multiple times.
+
+Heuristic evaluation (eval)
+
+Input: current Board.t.
+
+Components:
+
+Actual score (Board.score).
+
+Empty cell count (more is better).
+
+Smoothness (penalize large differences between neighboring tiles).
+
+Monotonicity (prefer rows/columns that are mostly increasing or decreasing).
+
+Corner max bonus (reward if the largest tile is in a corner).
+
+Output: a float that roughly correlates with how “promising” a board is.
+
+Time control
+
+Use Unix.gettimeofday to implement a time budget per move:
+
+The caller can pass ~time_budget:0.05 for 50ms.
+
+The search functions check the deadline and cut off recursion if time is exceeded, returning the heuristic value.
+
+Parameters
+
+max_depth: controls how far we search (default 3).
+
+chance_samples: number of samples for chance nodes (default 4).
+
+Integration
+
+The AI uses only the existing Board interface:
+
+grid, score, move_*, add_random_tile.
+
+Ai.best_move returns None if there are no legal moves (game over), otherwise returns one of Left | Right | Up | Down.
+
 By Nov 16:
 Add more function for gaming like Undo and end the game
 debug: Check for fully compressed and don't add random tile if so
@@ -134,7 +200,7 @@ Add more function for gaming: delete/swap tiles
 webpage construction and UI design 
 By Nov 30
 UI implementation
-Advanced AI solver based on reinforcement learning
+Advanced AI solver based on Expectimax
 By Dec 3 :
 Complete README
 
