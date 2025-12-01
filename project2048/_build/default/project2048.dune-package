@@ -1,4 +1,0 @@
-(lang dune 3.20)
-(name project2048)
-(sections (lib .))
-(files (lib (META dune-package opam)))
