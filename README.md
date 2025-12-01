@@ -8,5 +8,4 @@ TODO:
 5. Check for fully compressed and don't add random tile if so
 6. best score
 7. delete / swap tiles
-8. scale 5*5 
-9. test cases
+8. scale 5*5 (probably not doing)
