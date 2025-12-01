@@ -15,7 +15,6 @@ let draw_tile (n : int) : Notty.image =
     | 32  -> A.(bg lightred ++ fg white)
     | 64  -> A.(bg red ++ fg white)
     | _   -> A.(bg lightblue ++ fg black)
-    
   in
   let cell = I.string style text in
   let padded = cell |> I.hpad 2 2 |> I.vpad 1 1 in
@@ -41,46 +40,71 @@ let render_state (st : Board.t) : Notty.image =
     ; I.void 0 1
     ; draw_board st
     ; I.void 0 1
-    ; I.string A.(fg lightblue ++ bg black) "Use arrow keys to play, q to quit, u to undo, r to restart"
-    ; I.string A.(fg red ++ bg black) (Printf.sprintf "Current Score: %d" (Board.score st))  (* REPLACED “Testing123” *)
-    ; I.string A. (fg red ++ bg black) (Printf.sprintf "Best Score: %d" (Board.best_score st))
+    ; I.string A.(fg lightblue ++ bg black) "Use arrow keys to play, q to quit, u to undo (only once)"
+    ; I.string A.(fg red ++ bg black) (Printf.sprintf "Score: %d" (Board.score st))  (* REPLACED “Testing123” *)
     ]
 ;;
 
+let game_over_screen (t : Board.t) : Notty.image =
+  I.vcat
+    [ I.string A.(fg red ++ bg black) "GAME OVER!"
+    ; I.void 0 1
+    ; draw_board t
+    ; I.void 0 1
+    ; I.string A.(fg lightblue ++ bg black)
+        (Printf.sprintf "Final Score: %d" (Board.score t))
+    ; I.string A.(fg yellow ++ bg black) "Press q to exit"
+    ]
+
+
 (* TODO:
+1. Test cases
+1. Improve the variable names to more meaningful ones
+1. Indication for direction of movement
 2. End game 
 3. Check for fully compressed and don't add random tile if so
 4. best score
 5. delete / swap tiles
 6. scale 5*5 
-
 7. test cases*)
 
 (* main loop: draw -> wait for event -> update -> repeat *)
 let rec main_loop (term : Notty_unix.Term.t) (state : Board.t) : unit =
-  let img = render_state state in
-  Term.image term img;
-  match Term.event term with
-  | `Key (`ASCII 'q', _) -> ()
-  | `Key (`ASCII 'u', _) -> 
-    let st' = state |> Board.undo in
-    main_loop term st'
-  | `Key (`ASCII 'r', _) -> let st' = Board.restart state in main_loop term st'
-  | `Key (`Arrow `Left, _)  ->
-      let st' = state |> Board.move_left  |> Board.add_random_tile in
-      main_loop term st'
-  | `Key (`Arrow `Right, _) ->
-      let st' = state |> Board.move_right |> Board.add_random_tile in
-      main_loop term st'
-  | `Key (`Arrow `Up, _)    ->
-      let st' = state |> Board.move_up    |> Board.add_random_tile in
-      main_loop term st'
-  | `Key (`Arrow `Down, _)  ->
-      let st' = state |> Board.move_down  |> Board.add_random_tile in
-      main_loop term st'
-  | `Resize _ -> main_loop term state
-  | _ -> main_loop term state
-;;
+  (* If no moves are possible, show the game-over screen *)
+  if Board.end_game state then (
+    Term.image term (game_over_screen state);
+    match Term.event term with
+    | `Key (`ASCII 'q', _) -> ()
+    | _ -> main_loop term state
+  ) else (
+    (* Otherwise continue normal gameplay *)
+    let img = render_state state in
+    Term.image term img;
+    match Term.event term with
+    | `Key (`ASCII 'q', _) -> ()
+    | `Key (`ASCII 'u', _) ->
+        let st' = Board.undo state in
+        main_loop term st'
+    | `Key (`Arrow `Left, _) ->
+        let st' = state |> Board.move_left |> Board.add_random_tile in
+        main_loop term st'
+    | `Key (`Arrow `Right, _) ->
+        let st' = state |> Board.move_right |> Board.add_random_tile in
+        main_loop term st'
+    | `Key (`Arrow `Up, _) ->
+        let st' = state |> Board.move_up |> Board.add_random_tile in
+        main_loop term st'
+    | `Key (`Arrow `Down, _) ->
+        let st' = state |> Board.move_down |> Board.add_random_tile in
+        main_loop term st'
+    | `Resize _ ->
+        main_loop term state
+    | _ ->
+        main_loop term state
+  )
+
+
+
 
 let () =
   let term = Term.create () in
