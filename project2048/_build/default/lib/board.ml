@@ -2,142 +2,135 @@ open Core
 
 (* 4x4 board; 0 = empty *)
 type t = {
-  grid  : int array array;
+  grid  : int list list;
   score : int;               (* NEW: running total score *)
+  prev_grid : int list list;
+  prev_score : int;
+  best_score : int
 }
 
 (* single RNG state for the whole module *)
 let rng : Random.State.t = Random.State.make_self_init ()
 
-(* helpers *)
 let empty_grid () =
-  Array.init 4 ~f:(fun _ -> Array.init 4 ~f:(fun _ -> 0))
+  List.init 4 ~f:(fun _ -> List.init 4 ~f:(fun _ -> 0))
 
-let copy_grid (g : int array array) =
-  Array.map g ~f:Array.copy
-
-let empty_cells (g : int array array) =
-  let cells = ref [] in
-  for r = 0 to 3 do
-    for c = 0 to 3 do
-      if g.(r).(c) = 0 then cells := (r, c) :: !cells
-    done
-  done;
-  !cells
+let empty_cells (g : int list list) =
+  let rec loop_rows r rows acc =
+    match rows with
+    | [] -> List.rev acc
+    | row :: rest ->
+        let rec loop_cols c cells acc_col =
+          match cells with
+          | [] -> acc_col
+          | v :: vs ->
+              let acc_col' = if v = 0 then (r, c) :: acc_col else acc_col in
+              loop_cols (c + 1) vs acc_col'
+        in
+        let acc' = loop_cols 0 row acc in
+        loop_rows (r + 1) rest acc'
+  in
+  loop_rows 0 g []
 
 (* 90% → 2, 10% → 4 *)
 let spawn_value () =
   if Float.(Random.State.float rng 1.0 < 0.9) then 2 else 4
 
+let set_cell (grid : int list list) (row_idx : int) (col_idx : int) (value : int) =
+  List.mapi grid ~f:(fun r row ->
+    if Int.equal r row_idx then
+      List.mapi row ~f:(fun c cell -> if Int.equal c col_idx then value else cell)
+    else
+      row)
+
 let add_random_tile (t : t) : t =
-  let g = copy_grid t.grid in
-  match empty_cells g with
+  match empty_cells t.grid with
   | [] -> t
   | cells ->
       let idx = Random.State.int rng (List.length cells) in
       let r, c = List.nth_exn cells idx in
-      g.(r).(c) <- spawn_value ();
-      { grid = g; score = t.score }
+      let g = set_cell t.grid r c (spawn_value ()) in
+      { grid = g; score = t.score; prev_grid = t.prev_grid; prev_score = t.prev_score; best_score = t.best_score }
 
 let new_game () : t =
   (* start from empty, then add two tiles; score starts at 0 *)
-  let t0 = { grid = empty_grid (); score = 0 } in
+  let t0 = { grid = empty_grid (); score = 0; prev_grid = empty_grid (); prev_score = 0; best_score = 0 } in
   t0 |> add_random_tile |> add_random_tile
+
+let restart (t : t) : t = 
+  let t1 = { grid = empty_grid (); score = 0; prev_grid = empty_grid (); prev_score = 0; best_score = t.best_score } in
+  t1 |> add_random_tile |> add_random_tile
+
 
 let grid  t = t.grid
 let score t = t.score
+let best_score t = t.best_score
 
 (* movement and adjustment of grid for moving *)
 
 type direction = Left | Right | Up | Down
 
-let rev_grid (m : int array array) : int array array =
-  let row_len = Array.length m in
-  let col_len = Array.length m.(0) in
-  let res = Array.init row_len ~f:(fun _ -> Array.create ~len:col_len 0) in
-  for i = 0 to row_len-1 do
-    for j = 0 to col_len-1 do
-      res.(i).(j) <- m.(i).(col_len-1-j)
-    done
-  done;
-  res
+let rec transpose (m : 'a list list) : 'a list list =
+  match m with
+  | [] -> []
+  | row :: _ when List.is_empty row -> []
+  | _ ->
+      let heads = List.map m ~f:List.hd_exn in
+      let tails = List.map m ~f:List.tl_exn in
+      heads :: transpose tails
 
-let rotate_cw_grid (m : int array array) : int array array =
-  let row_len = Array.length m in
-  let col_len = Array.length m.(0) in
-  let res = Array.init row_len ~f:(fun _ -> Array.create ~len:col_len 0) in
-  for i = 0 to row_len-1 do
-    for j = 0 to col_len-1 do
-      res.(j).(col_len-1-i) <- m.(i).(j)
-    done
-  done;
-  res
+let rev_grid (m : int list list) : int list list =
+  List.map m ~f:List.rev
 
-let rotate_ccw_grid (m : int array array) : int array array =
-  let row_len = Array.length m in
-  let col_len = Array.length m.(0) in
-  let res = Array.init row_len ~f:(fun _ -> Array.create ~len:col_len 0) in
-  for i = 0 to row_len-1 do
-    for j = 0 to col_len-1 do
-      res.(col_len-1-j).(i) <- m.(i).(j)
-    done
-  done;
-  res
+let rotate_cw_grid (m : int list list) : int list list =
+  m |> List.rev |> transpose
 
-let adjust (dir : direction) (grid: int array array) : int array array =
+let rotate_ccw_grid (m : int list list) : int list list =
+  m |> transpose |> List.rev
+
+let adjust (dir : direction) (grid: int list list) : int list list =
   match dir with
   | Left -> grid
   | Right -> rev_grid grid
   | Up -> rotate_ccw_grid grid
   | Down -> rotate_cw_grid grid
 
-let unadjust (dir : direction) (grid: int array array) : int array array =
+let unadjust (dir : direction) (grid: int list list) : int list list =
   match dir with
   | Left -> grid
   | Right -> rev_grid grid
   | Up -> rotate_cw_grid grid
   | Down -> rotate_ccw_grid grid
 
-let move_to_left (g : int array) : int array =
-  let len = Array.length g in
-  let compress =
-    Array.fold_right g ~init:[] ~f:(fun x acc -> if x <> 0 then x :: acc else acc)
-  in
-  let res = Array.create 0 ~len in
-  let rec fill i = function
-    | [] -> ()
-    | x :: xs -> res.(i) <- x; fill (i + 1) xs
-  in
-  fill 0 compress;
-  res
+let move_to_left ~(len : int) (row : int list) : int list =
+  let non_zero = List.filter row ~f:(fun x -> not (Int.equal x 0)) in
+  let zeros = List.init (len - List.length non_zero) ~f:(fun _ -> 0) in
+  non_zero @ zeros
 
 (* MERGE that also returns points gained on this row *)
-let merge_left (g : int array) : int array * int =
-  let len = Array.length g in
-  let res = Array.copy g in
-  let gained = ref 0 in
-  let i = ref 0 in
-  while !i < len - 1 do
-    if res.(!i) <> 0 && res.(!i) = res.(!i + 1) then begin
-      let merged = res.(!i) * 2 in
-      res.(!i) <- merged;
-      res.(!i + 1) <- 0;
-      gained := !gained + merged;  (* 2048 scoring rule *)
-      i := !i + 2
-    end else
-      i := !i + 1
-  done;
-  res, !gained
+let merge_left (row : int list) : int list * int =
+  let rec aux acc gained = function
+    | [] -> List.rev acc, gained
+    | [x] -> List.rev (x :: acc), gained
+    | x :: y :: rest ->
+        if x <> 0 && Int.equal x y then
+          let merged = x * 2 in
+          aux (merged :: acc) (gained + merged) rest
+        else
+          aux (x :: acc) gained (y :: rest)
+  in
+  aux [] 0 row
 
 (* Apply left movement to each row, summing points across rows. *)
-let movement_left (m: int array array) : int array array * int =
+let movement_left (m: int list list) : int list list * int =
   let total_gained = ref 0 in
   let new_m =
-    Array.map m ~f:(fun row ->
-      let after_compress = move_to_left row in
+    List.map m ~f:(fun row ->
+      let len = List.length row in
+      let after_compress = move_to_left ~len row in
       let after_merge, gained = merge_left after_compress in
       total_gained := !total_gained + gained;
-      move_to_left after_merge)
+      move_to_left ~len after_merge)
   in
   new_m, !total_gained
 
@@ -146,7 +139,38 @@ let move_dir (dir : direction) (t:t) : t =
   let adjusted = adjust dir m in
   let moved_adjusted, gained = movement_left adjusted in
   let new_m = unadjust dir moved_adjusted in
-  { grid = new_m; score = t.score + gained }
+  let new_score = Int.max (t.score + gained) t.best_score in
+
+  { grid = new_m; score = t.score + gained; prev_grid = m; prev_score = t.score; best_score = new_score}
+
+let undo (t: t) : t =
+  {grid = t.prev_grid; score = t.prev_score; prev_grid = t.grid; prev_score = t.score; best_score = t.best_score}
+
+
+(* assert two row is equal
+  can be used in unchanged function *)
+(* let same_row (row1 : int list) (row2 : int list) : bool =
+  List.equal (Int.equal) row1 row2 
+  
+
+(* check if two boards are identical (same grid and same score) *)
+let unchanged (old_t : t) (t : t) : bool =
+  let same_grid =
+    List.equal same_row old_t.grid t.grid
+  in
+  same_grid && Int.equal old_t.score t.score
+
+
+
+let end_game (t : t) : bool =
+  let t_left  = move_dir Left  t in
+  let t_right = move_dir Right t in
+  let t_up    = move_dir Up    t in
+  let t_down  = move_dir Down  t in
+  unchanged t t_left
+  && unchanged t t_right
+  && unchanged t t_up
+  && unchanged t t_down *)
 
 let move_left  t = move_dir Left t
 let move_right t = move_dir Right t

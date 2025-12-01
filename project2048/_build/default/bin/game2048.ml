@@ -15,6 +15,7 @@ let draw_tile (n : int) : Notty.image =
     | 32  -> A.(bg lightred ++ fg white)
     | 64  -> A.(bg red ++ fg white)
     | _   -> A.(bg lightblue ++ fg black)
+    
   in
   let cell = I.string style text in
   let padded = cell |> I.hpad 2 2 |> I.vpad 1 1 in
@@ -29,8 +30,7 @@ let draw_row (row : int list) : Notty.image =
 (* draw the whole 4x4 board *)
 let draw_board (b : Board.t) : Notty.image =
   Board.grid b
-  |> Array.to_list
-  |> List.map ~f:(fun arr -> Array.to_list arr |> draw_row)
+  |> List.map ~f:draw_row
   |> I.vcat
 ;;
 
@@ -41,18 +41,20 @@ let render_state (st : Board.t) : Notty.image =
     ; I.void 0 1
     ; draw_board st
     ; I.void 0 1
-    ; I.string A.(fg lightblue ++ bg black) "Use arrow keys to play, q to quit"
-    ; I.string A.(fg red ++ bg black) (Printf.sprintf "Score: %d" (Board.score st))  (* REPLACED “Testing123” *)
+    ; I.string A.(fg lightblue ++ bg black) "Use arrow keys to play, q to quit, u to undo, r to restart"
+    ; I.string A.(fg red ++ bg black) (Printf.sprintf "Current Score: %d" (Board.score st))  (* REPLACED “Testing123” *)
+    ; I.string A. (fg red ++ bg black) (Printf.sprintf "Best Score: %d" (Board.best_score st))
     ]
 ;;
 
 (* TODO:
-1. Undo key
 2. End game 
 3. Check for fully compressed and don't add random tile if so
-4. total score / best score
+4. best score
 5. delete / swap tiles
-6. scale 5*5 *)
+6. scale 5*5 
+
+7. test cases*)
 
 (* main loop: draw -> wait for event -> update -> repeat *)
 let rec main_loop (term : Notty_unix.Term.t) (state : Board.t) : unit =
@@ -60,6 +62,10 @@ let rec main_loop (term : Notty_unix.Term.t) (state : Board.t) : unit =
   Term.image term img;
   match Term.event term with
   | `Key (`ASCII 'q', _) -> ()
+  | `Key (`ASCII 'u', _) -> 
+    let st' = state |> Board.undo in
+    main_loop term st'
+  | `Key (`ASCII 'r', _) -> let st' = Board.restart state in main_loop term st'
   | `Key (`Arrow `Left, _)  ->
       let st' = state |> Board.move_left  |> Board.add_random_tile in
       main_loop term st'
@@ -82,5 +88,4 @@ let () =
   main_loop term initial;
   Term.release term
 ;;
-
 
