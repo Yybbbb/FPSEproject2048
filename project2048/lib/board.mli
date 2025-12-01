@@ -7,7 +7,6 @@ val new_game : unit -> t
 val grid : t -> int list list
 (** [grid b] is the 4x4 matrix for rendering expressed as a list of rows. *)
 val score : t -> int
-val best_score : t -> int
 val move_left  : t -> t
 val move_right : t -> t
 val move_up    : t -> t
@@ -24,5 +23,4 @@ val add_random_tile : t -> t
     For now, stub this as identity.
 *)
 val undo : t -> t
-
-val restart : t -> t
+val end_game : t -> bool
