@@ -100,8 +100,6 @@ let move_to_left ~(len : int) (row : int list) : int list =
   let zeros = List.init (len - List.length non_zero) ~f:(fun _ -> 0) in
   non_zero @ zeros
 
-
-  
 (* MERGE that also returns points gained on this row *)
 let merge_left (row : int list) : int list * int =
   let rec aux acc gained = function
@@ -129,22 +127,9 @@ let movement_left (m: int list list) : int list list * int =
   in
   new_m, !total_gained
 
-let move_dir (dir : direction) (t:t) : t =
-  let m = t.grid in
-  let adjusted = adjust dir m in
-  let moved_adjusted, gained = movement_left adjusted in
-  let new_m = unadjust dir moved_adjusted in
-  { grid = new_m; score = t.score + gained; prev_grid = m; prev_score = t.score}
-
-let undo (t: t) : t =
-  {grid = t.prev_grid; score = t.prev_score; prev_grid = t.grid; prev_score = t.score}
-
-
-(* assert two row is equal
-  can be used in unchanged function *)
+(* assert two row is equal *)
 let same_row (row1 : int list) (row2 : int list) : bool =
   List.equal (Int.equal) row1 row2 
-  
 
 (* check if two boards are identical (same grid and same score) *)
 let unchanged (old_t : t) (t : t) : bool =
@@ -153,7 +138,30 @@ let unchanged (old_t : t) (t : t) : bool =
   in
   same_grid && Int.equal old_t.score t.score
 
+let move_dir (dir : direction) (t:t) : t =
+  let m = t.grid in
+  let adjusted = adjust dir m in
+  let moved_adjusted, gained = movement_left adjusted in
+  let new_m = unadjust dir moved_adjusted in
+  
+  (* Construct the state as if the move happened *)
+  let moved_state = { 
+    grid = new_m; 
+    score = t.score + gained; 
+    prev_grid = m; 
+    prev_score = t.score
+  } in
 
+  (* If the move did nothing, return original 't'.
+     If it changed something, spawn a random tile on 'moved_state'. *)
+  if unchanged t moved_state then 
+    t 
+  else 
+    add_random_tile moved_state
+
+let undo (t: t) : t =
+  {grid = t.prev_grid; score = t.prev_score; prev_grid = t.grid; prev_score = t.score}
+    
 let end_game (t : t) : bool =
   let t_left  = move_dir Left  t in
   let t_right = move_dir Right t in
