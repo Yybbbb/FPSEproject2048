@@ -86,16 +86,16 @@ let rec main_loop (term : Notty_unix.Term.t) (state : Board.t) : unit =
         let st' = Board.undo state in
         main_loop term st'
     | `Key (`Arrow `Left, _) ->
-        let st' = state |> Board.move_left |> Board.add_random_tile in
+        let st' = state |> Board.move_left in
         main_loop term st'
     | `Key (`Arrow `Right, _) ->
-        let st' = state |> Board.move_right |> Board.add_random_tile in
+        let st' = state |> Board.move_right in
         main_loop term st'
     | `Key (`Arrow `Up, _) ->
-        let st' = state |> Board.move_up |> Board.add_random_tile in
+        let st' = state |> Board.move_up in
         main_loop term st'
     | `Key (`Arrow `Down, _) ->
-        let st' = state |> Board.move_down |> Board.add_random_tile in
+        let st' = state |> Board.move_down in
         main_loop term st'
     | `Resize _ ->
         main_loop term state
