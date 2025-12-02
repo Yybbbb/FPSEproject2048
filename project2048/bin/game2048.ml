@@ -1,6 +1,13 @@
 open Core
 open Notty
 open Notty_unix
+open Al
+
+type game_state = {
+  board : Board.t;
+  ai_depth : int;
+}
+
 
 (* draw a single tile with color and padding *)
 let draw_tile (n : int) : Notty.image =
@@ -34,14 +41,16 @@ let draw_board (b : Board.t) : Notty.image =
 ;;
 
 (* assemble the full screen image *)
-let render_state (st : Board.t) : Notty.image =
+let render_state (st : game_state) : Notty.image =
+  let b = st.board in
   I.vcat
     [ I.string A.(fg lightgreen ++ bg black) "2048 in OCaml!"
     ; I.void 0 1
-    ; draw_board st
+    ; draw_board b
     ; I.void 0 1
-    ; I.string A.(fg lightblue ++ bg black) "Use arrow keys to play, q to quit, u to undo (only once)"
-    ; I.string A.(fg red ++ bg black) (Printf.sprintf "Score: %d" (Board.score st))  (* REPLACED “Testing123” *)
+    ; I.string A.(fg lightblue ++ bg black) "Use arrow keys to play, q to quit, u to undo (only once), a = AI move, +/- = depth"
+    ; I.string A.(fg red ++ bg black)
+        (Printf.sprintf "Score: %d  |  AI depth: %d" (Board.score b) st.ai_depth)
     ]
 ;;
 
@@ -69,10 +78,11 @@ let game_over_screen (t : Board.t) : Notty.image =
 7. test cases*)
 
 (* main loop: draw -> wait for event -> update -> repeat *)
-let rec main_loop (term : Notty_unix.Term.t) (state : Board.t) : unit =
+let rec main_loop (term : Notty_unix.Term.t) (state : game_state) : unit =
+  let board = state.board in
   (* If no moves are possible, show the game-over screen *)
-  if Board.end_game state then (
-    Term.image term (game_over_screen state);
+  if Board.end_game board then (
+    Term.image term (game_over_screen board);
     match Term.event term with
     | `Key (`ASCII 'q', _) -> ()
     | _ -> main_loop term state
@@ -83,20 +93,42 @@ let rec main_loop (term : Notty_unix.Term.t) (state : Board.t) : unit =
     match Term.event term with
     | `Key (`ASCII 'q', _) -> ()
     | `Key (`ASCII 'u', _) ->
-        let st' = Board.undo state in
-        main_loop term st'
+        let b' = Board.undo board in
+        main_loop term { state with board = b' }
+    (* Press 'a' to let the AI choose and execute the best move once *)
+    | `Key (`ASCII 'a', _) ->
+        (match best_move ~max_depth:state.ai_depth board with
+         | None ->
+             (* No legal move; keep current state and wait for next input *)
+             main_loop term state
+         | Some m ->
+             let b' =
+               match m with
+               | Left  -> Board.move_left  board
+               | Right -> Board.move_right board
+               | Up    -> Board.move_up    board
+               | Down  -> Board.move_down  board
+             in
+             main_loop term { state with board = b' })
+    (* Adjust AI depth: '+' to increase, '-' to decrease *)
+    | `Key (`ASCII '+', _) ->
+        let new_depth = min 10 (state.ai_depth + 1) in
+        main_loop term { state with ai_depth = new_depth }
+    | `Key (`ASCII '-', _) ->
+        let new_depth = max 1 (state.ai_depth - 1) in
+        main_loop term { state with ai_depth = new_depth }
     | `Key (`Arrow `Left, _) ->
-        let st' = state |> Board.move_left in
-        main_loop term st'
+        let b' = board |> Board.move_left in
+        main_loop term { state with board = b' }
     | `Key (`Arrow `Right, _) ->
-        let st' = state |> Board.move_right in
-        main_loop term st'
+        let b' = board |> Board.move_right in
+        main_loop term { state with board = b' }
     | `Key (`Arrow `Up, _) ->
-        let st' = state |> Board.move_up in
-        main_loop term st'
+        let b' = board |> Board.move_up in
+        main_loop term { state with board = b' }
     | `Key (`Arrow `Down, _) ->
-        let st' = state |> Board.move_down in
-        main_loop term st'
+        let b' = board |> Board.move_down in
+        main_loop term { state with board = b' }
     | `Resize _ ->
         main_loop term state
     | _ ->
@@ -108,8 +140,8 @@ let rec main_loop (term : Notty_unix.Term.t) (state : Board.t) : unit =
 
 let () =
   let term = Term.create () in
-  let initial = Board.new_game () in
-  main_loop term initial;
+  let initial_board = Board.new_game () in
+  let initial_state = { board = initial_board; ai_depth = 3 } in
+  main_loop term initial_state;
   Term.release term
 ;;
-

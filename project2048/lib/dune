@@ -1,6 +1,6 @@
 (library
  (name project2048_lib)
- (modules board)
- (libraries core)
+ (modules board al operate)
+ (libraries core unix)
  (wrapped false)
  (preprocess (pps ppx_jane)))
