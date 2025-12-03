@@ -25,101 +25,111 @@ let legal_moves (b : t) : move list =
 let is_terminal (b : t) : bool =
   legal_moves b = []
 
-(* ---------- Heuristic evaluation ---------- *)
 
-(* Convert grid: int list list -> int array array for easier indexing. *)
-let matrix_of_grid (g : int list list) : int array array =
-  Array.of_list (List.map Array.of_list g)
-
-let float_of_int = float_of_int
+(* ---------- Heuristic evaluation (purely functional, list-based) ---------- *)
 
 (* 1) Empty cells: more empty cells is good. *)
-let empty_cells_score (m : int array array) : float =
-  let empties = ref 0 in
-  Array.iter
-    (fun row ->
-       Array.iter
-         (fun v -> if v = 0 then incr empties)
-         row)
-    m;
-  1000. *. float_of_int !empties
+let empty_cells_score (g : int list list) : float =
+  let empties =
+    List.fold_left
+      (fun acc row ->
+         acc
+         + List.fold_left
+             (fun acc v -> if v = 0 then acc + 1 else acc)
+             0 row)
+      0 g
+  in
+  1000. *. float_of_int empties
 
-(* 2) Smoothness: penalize large differences between neighbors. *)
-let smoothness (m : int array array) : float =
-  let penalty = ref 0. in
-  let h = Array.length m in
-  let w = Array.length m.(0) in
-  for i = 0 to h - 1 do
-    for j = 0 to w - 1 do
-      let v = m.(i).(j) in
-      if v <> 0 then begin
-        if i + 1 < h then
-          let u = m.(i+1).(j) in
-          if u <> 0 then
-            penalty := !penalty +. abs_float (float_of_int (v - u));
-        if j + 1 < w then
-          let u = m.(i).(j+1) in
-          if u <> 0 then
-            penalty := !penalty +. abs_float (float_of_int (v - u));
-      end
-    done
-  done;
-  -. !penalty
+(* Helper: transpose a non-empty rectangular matrix represented as list of rows. *)
+let rec transpose (m : 'a list list) : 'a list list =
+  match m with
+  | [] -> []
+  | [] :: _ -> []
+  | rows ->
+      let heads = List.map List.hd rows in
+      let tails = List.map List.tl rows in
+      heads :: transpose tails
+
+(* Helper: penalty for adjacent differences in a one-dimensional list. *)
+let adj_penalty (row : int list) : int =
+  let rec aux acc = function
+    | x :: (y :: _ as tl) ->
+        let acc' =
+          if x = 0 || y = 0 then acc
+          else acc + abs (x - y)
+        in
+        aux acc' tl
+    | _ -> acc
+  in
+  aux 0 row
+
+(* 2) Smoothness: penalize large differences between neighbors in rows and columns. *)
+let smoothness (g : int list list) : float =
+  let rows = g in
+  let cols = transpose g in
+  let total_row =
+    List.fold_left (fun acc r -> acc + adj_penalty r) 0 rows
+  in
+  let total_col =
+    List.fold_left (fun acc c -> acc + adj_penalty c) 0 cols
+  in
+  float_of_int (-(total_row + total_col))
 
 (* 3) Monotonicity: prefer rows/cols that are consistently increasing or decreasing. *)
-let monotonicity (m : int array array) : float =
-  let h = Array.length m in
-  let w = Array.length m.(0) in
-  let row_score = ref 0. in
-  let col_score = ref 0. in
-
-  (* Rows *)
-  for i = 0 to h - 1 do
-    let inc = ref 0 in
-    let dec = ref 0 in
-    for j = 0 to w - 2 do
-      let a = m.(i).(j) in
-      let b = m.(i).(j+1) in
-      if a <= b then incr inc else incr dec
-    done;
-    row_score := !row_score +. float_of_int (max !inc !dec)
-  done;
-
-  (* Columns *)
-  for j = 0 to w - 1 do
-    let inc = ref 0 in
-    let dec = ref 0 in
-    for i = 0 to h - 2 do
-      let a = m.(i).(j) in
-      let b = m.(i+1).(j) in
-      if a <= b then incr inc else incr dec
-    done;
-    col_score := !col_score +. float_of_int (max !inc !dec)
-  done;
-
-  10. *. (!row_score +. !col_score)
+let monotonicity (g : int list list) : float =
+  let score_for_line (line : int list) : int =
+    let rec aux inc dec = function
+      | x :: (y :: _ as tl) ->
+          if x <= y then aux (inc + 1) dec tl
+          else aux inc (dec + 1) tl
+      | _ -> max inc dec
+    in
+    aux 0 0 line
+  in
+  let rows = g in
+  let cols = transpose g in
+  let row_score =
+    List.fold_left (fun acc r -> acc + score_for_line r) 0 rows
+  in
+  let col_score =
+    List.fold_left (fun acc c -> acc + score_for_line c) 0 cols
+  in
+  10. *. float_of_int (row_score + col_score)
 
 (* 4) Corner max bonus: encourage the largest tile to sit in a corner. *)
-let corner_max_bonus (m : int array array) : float =
-  let h = Array.length m in
-  let w = Array.length m.(0) in
-  let maxv = ref 0 in
-  Array.iter
-    (fun row -> Array.iter (fun v -> if v > !maxv then maxv := v) row)
-    m;
-  let corners = [ m.(0).(0); m.(0).(w-1); m.(h-1).(0); m.(h-1).(w-1) ] in
-  if List.exists (fun v -> v = !maxv) corners then 20000. else 0.
+let corner_max_bonus (g : int list list) : float =
+  let maxv =
+    List.fold_left
+      (fun acc row ->
+         List.fold_left (fun acc v -> if v > acc then v else acc) acc row)
+      0 g
+  in
+  match g with
+  | [] -> 0.
+  | first_row :: _ ->
+      let last_row = List.(rev g |> hd) in
+      let corners =
+        match first_row, last_row with
+        | [], _ | _, [] -> []
+        | fr, lr ->
+            let first = List.hd fr in
+            let last = List.(rev fr |> hd) in
+            let first_bottom = List.hd lr in
+            let last_bottom = List.(rev lr |> hd) in
+            [ first; last; first_bottom; last_bottom ]
+      in
+      if List.exists (fun v -> v = maxv) corners then 20000. else 0.
 
 (* Combine everything + actual score as a base. *)
 let eval (b : t) : float =
-  let m = matrix_of_grid (grid b) in
+  let g = grid b in
   let s_score = float_of_int (score b) in
   s_score
-  +. empty_cells_score m
-  +. smoothness m
-  +. monotonicity m
-  +. corner_max_bonus m
-
+  +. empty_cells_score g
+  +. smoothness g
+  +. monotonicity g
+  +. corner_max_bonus g
 (* ---------- Expectimax search with sampling + time budget ---------- *)
 
 let now () = Unix.gettimeofday ()
