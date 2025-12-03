@@ -15,7 +15,7 @@ let rng : Random.State.t = Random.State.make_self_init ()
 let empty_grid () =
   List.init 4 ~f:(fun _ -> List.init 4 ~f:(fun _ -> 0))
 
-let empty_cells (g : int list list) =
+let empty_cells (grid : int list list) =
   let rec loop_rows r rows acc =
     match rows with
     | [] -> List.rev acc
@@ -30,7 +30,7 @@ let empty_cells (g : int list list) =
         let acc' = loop_cols 0 row acc in
         loop_rows (r + 1) rest acc'
   in
-  loop_rows 0 g []
+  loop_rows 0 grid []
 
 (* 90% → 2, 10% → 4 *)
 let spawn_value () =
@@ -43,22 +43,22 @@ let set_cell (grid : int list list) (row_idx : int) (col_idx : int) (value : int
     else
       row)
 
-let add_random_tile (t : t) : t =
-  match empty_cells t.grid with
-  | [] -> t
+let add_random_tile (state : t) : t =
+  match empty_cells state.grid with
+  | [] -> state
   | cells ->
       let idx = Random.State.int rng (List.length cells) in
       let r, c = List.nth_exn cells idx in
-      let g = set_cell t.grid r c (spawn_value ()) in
-      { grid = g; score = t.score; prev_grid = t.prev_grid; prev_score = t.prev_score; best_score = t.best_score }
+      let g = set_cell state.grid r c (spawn_value ()) in
+      { grid = g; score = state.score; prev_grid = state.prev_grid; prev_score = state.prev_score; best_score = state.best_score }
 
 let new_game () : t =
   (* start from empty, then add two tiles; score starts at 0 *)
   let t0 = { grid = empty_grid (); score = 0; prev_grid = empty_grid (); prev_score = 0; best_score = 0 } in
   t0 |> add_random_tile |> add_random_tile
 
-let restart (t : t) : t = 
-  let t1 = { grid = empty_grid (); score = 0; prev_grid = empty_grid (); prev_score = 0; best_score = t.best_score } in
+let restart (state : t) : t = 
+  let t1 = { grid = empty_grid (); score = 0; prev_grid = empty_grid (); prev_score = 0; best_score = state.best_score } in
   t1 |> add_random_tile |> add_random_tile
 
 let grid  t = t.grid
@@ -69,23 +69,23 @@ let best_score t = t.best_score
 
 type direction = Left | Right | Up | Down
 
-let rec transpose (m : 'a list list) : 'a list list =
-  match m with
+let rec transpose (matrix : 'a list list) : 'a list list =
+  match matrix with
   | [] -> []
   | row :: _ when List.is_empty row -> []
   | _ ->
-      let heads = List.map m ~f:List.hd_exn in
-      let tails = List.map m ~f:List.tl_exn in
+      let heads = List.map matrix ~f:List.hd_exn in
+      let tails = List.map matrix ~f:List.tl_exn in
       heads :: transpose tails
 
-let rev_grid (m : int list list) : int list list =
-  List.map m ~f:List.rev
+let rev_grid (matrix : int list list) : int list list =
+  List.map matrix ~f:List.rev
 
-let rotate_cw_grid (m : int list list) : int list list =
-  m |> List.rev |> transpose
+let rotate_cw_grid (matrix : int list list) : int list list =
+  matrix |> List.rev |> transpose
 
-let rotate_ccw_grid (m : int list list) : int list list =
-  m |> transpose |> List.rev
+let rotate_ccw_grid (matrix : int list list) : int list list =
+  matrix |> transpose |> List.rev
 
 let adjust (dir : direction) (grid: int list list) : int list list =
   match dir with
@@ -121,61 +121,61 @@ let merge_left (row : int list) : int list * int =
   aux [] 0 row
 
 (* Apply left movement to each row, summing points across rows. *)
-let movement_left (m: int list list) : int list list * int =
+let movement_left (grid: int list list) : int list list * int =
   let total_gained = ref 0 in
-  let new_m =
-    List.map m ~f:(fun row ->
+  let new_grid =
+    List.map grid ~f:(fun row ->
       let len = List.length row in
       let after_compress = move_to_left ~len row in
       let after_merge, gained = merge_left after_compress in
       total_gained := !total_gained + gained;
       move_to_left ~len after_merge)
   in
-  new_m, !total_gained
+  new_grid, !total_gained
 
 (* assert two row is equal *)
 let same_row (row1 : int list) (row2 : int list) : bool =
   List.equal (Int.equal) row1 row2 
 
 (* check if two boards are identical (same grid and same score) *)
-let unchanged (old_t : t) (t : t) : bool =
+let unchanged (old_state : t) (new_state : t) : bool =
   let same_grid =
-    List.equal same_row old_t.grid t.grid
+    List.equal same_row old_state.grid new_state.grid
   in
-  same_grid && Int.equal old_t.score t.score
+  same_grid && Int.equal old_state.score new_state.score
 
-let move_dir (dir : direction) (t:t) : t =
-  let m = t.grid in
+let move_dir (dir : direction) (state:t) : t =
+  let m = state.grid in
   let adjusted = adjust dir m in
   let moved_adjusted, gained = movement_left adjusted in
   let new_m = unadjust dir moved_adjusted in
-  let new_score = t.score + gained in
+  let new_score = state.score + gained in
   
   (* Construct the state as if the move happened *)
   let moved_state = { 
     grid = new_m; 
     score = new_score; 
     prev_grid = m; 
-    prev_score = t.score;
-    best_score = Int.max t.best_score new_score
+    prev_score = state.score;
+    best_score = Int.max state.best_score new_score
   } in
 
   (* If the move did nothing, return original 't'.
      If it changed something, spawn a random tile on 'moved_state'. *)
-  if unchanged t moved_state then 
-    t 
+  if unchanged state moved_state then 
+    state
   else 
     add_random_tile moved_state
 
-let end_game (t : t) : bool =
-  let t_left  = move_dir Left  t in
-  let t_right = move_dir Right t in
-  let t_up    = move_dir Up    t in
-  let t_down  = move_dir Down  t in
-  unchanged t t_left
-  && unchanged t t_right
-  && unchanged t t_up
-  && unchanged t t_down
+let end_game (state : t) : bool =
+  let t_left  = move_dir Left  state in
+  let t_right = move_dir Right state in
+  let t_up    = move_dir Up    state in
+  let t_down  = move_dir Down  state in
+  unchanged state t_left
+  && unchanged state t_right
+  && unchanged state t_up
+  && unchanged state t_down
 
 let move_left  t = move_dir Left t
 let move_right t = move_dir Right t
