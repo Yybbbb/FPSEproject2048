@@ -39,38 +39,38 @@ let draw_row (row : int list) : Notty.image =
 ;;
 
 (* draw the whole 4x4 board *)
-let draw_board (b : Board.t) : Notty.image =
-  Board.grid b
+let draw_board (board : Board.t) : Notty.image =
+  Board.grid board
   |> List.map ~f:draw_row
   |> I.vcat
 ;;
 
 (* assemble the full screen image *)
 let render_state (st : game_state) (status : string): Notty.image =
-  let b = st.board in
+  let board = st.board in
 
   I.vcat
     [ I.string A.(fg lightgreen ++ bg black) "2048 in OCaml!"
     ; I.void 0 1
-    ; draw_board b
+    ; draw_board board
     ; I.void 0 1
     ; I.string A.(fg lightblue ++ bg black) "Use arrow keys to play, q to quit, u to undo (only once), a = AI move, +/- = depth"
         ; I.string A.(fg red ++ bg black) (Printf.sprintf "Current Score: %d" (Board.score st.board))  (* REPLACED “Testing123” *)
     ; I.string A. (fg red ++ bg black) (Printf.sprintf "Best Score: %d" (Board.best_score st.board))
     ; I.string A.(fg lightgreen ++ bg black) status
     ; I.string A.(fg red ++ bg black)
-        (Printf.sprintf "Score: %d  |  AI depth: %d" (Board.score b) st.ai_depth)
+        (Printf.sprintf "Score: %d  |  AI depth: %d" (Board.score board) st.ai_depth)
     ]
 ;;
 
-let game_over_screen (t : Board.t) : Notty.image =
+let game_over_screen (state : Board.t) : Notty.image =
   I.vcat
     [ I.string A.(fg red ++ bg black) "GAME OVER!"
     ; I.void 0 1
-    ; draw_board t
+    ; draw_board state
     ; I.void 0 1
     ; I.string A.(fg lightblue ++ bg black)
-        (Printf.sprintf "Final Score: %d" (Board.score t))
+        (Printf.sprintf "Final Score: %d" (Board.score state))
     ; I.string A.(fg yellow ++ bg black) "Press q to exit"
     ]
 

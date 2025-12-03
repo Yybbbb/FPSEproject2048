@@ -13,7 +13,8 @@ val end_game : t -> bool
 
 val restart: t -> t
 
-(* val grid : t -> int list list *)
+val grid : t -> int list list
+
 (** [grid b] is the 4x4 matrix for rendering expressed as a list of rows. *)
 val score : t -> int
 val best_score : t-> int
@@ -31,7 +32,7 @@ val move_down  : t -> t
 
 val set_cell : int list list -> int -> int -> int -> int list list
 
-(* val add_random_tile : t -> t *)
+val add_random_tile : t -> t
 (** After a successful move, spawn 2 or 4 in an empty cell.
     For now, stub this as identity.
 *)
