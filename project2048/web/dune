@@ -1,4 +1,11 @@
+; (library
+;  (name project2048_web)
+;  (modules dream_test)
+;  (libraries dream project2048_lib yojson)
+;  (wrapped false))
+
 (executable
- (name dream_test)
- (libraries dream))
- 
+ (name webpage)
+ (modules webpage)
+ (libraries dream project2048_lib yojson)
+)

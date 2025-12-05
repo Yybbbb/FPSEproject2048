@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>2048 · Dream + OCaml</title>
+    <style>
+      :root {
+        font-family: "Lato", "Helvetica Neue", Arial, sans-serif;
+        background: #faf8ef;
+        color: #776e65;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 30px 12px;
+      }
+
+      .game-container {
+        width: min(640px, 96vw);
+        background: #faf8ef;
+        padding: 20px;
+      }
+
+      .game-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 12px;
+        gap: 18px;
+      }
+
+      .game-title {
+        font-size: 48px;
+        font-weight: 700;
+        color: #776e65;
+      }
+
+      .score-actions {
+        display: flex;
+        align-items: stretch;
+        gap: 12px;
+      }
+
+      .new-game-btn {
+        min-width: 110px;
+        padding: 18px 12px;
+        border: none;
+        border-radius: 12px;
+        background: #edc53f;
+        color: #f9f6f2;
+        font-weight: 700;
+        font-size: 18px;
+        cursor: pointer;
+        box-shadow: 0 4px 0 #c5a031;
+        transition: background 0.2s ease;
+      }
+
+      .new-game-btn:hover {
+        background: #f1d268;
+      }
+
+      .scores {
+        display: flex;
+        gap: 8px;
+      }
+
+      .score-box {
+        background: #bbada0;
+        border-radius: 6px;
+        padding: 8px 16px;
+        color: #fff;
+        text-align: center;
+        line-height: 1.3;
+        min-width: 90px;
+      }
+
+      .score-box span {
+        display: block;
+        font-size: 13px;
+        letter-spacing: 0.08em;
+      }
+
+      .score-box strong {
+        font-size: 22px;
+      }
+
+      .board {
+        position: relative;
+        background: #bbada0;
+        border-radius: 18px;
+        padding: 24px;
+        margin: 0 auto 16px;
+        max-width: min(520px, 95vw);
+        box-shadow: inset 0 3px #cdc1b4;
+      }
+
+      #board {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(90px, 1fr));
+        gap: 18px;
+      }
+
+      .tile {
+        width: 100%;
+        padding-top: 100%;
+        border-radius: 10px;
+        position: relative;
+        text-align: center;
+        font-weight: 700;
+        font-size: 36px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: transform 100ms ease-in;
+      }
+
+      #board[data-mode] .tile {
+        cursor: pointer;
+      }
+
+      .tile.selected .tile-inner {
+        box-shadow: 0 0 0 3px rgba(246, 94, 59, 0.45) inset;
+      }
+
+      .tile-inner {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 10px;
+        color: #776e65;
+        transition: transform 0.25s ease, background 0.25s ease, color 0.25s ease;
+      }
+
+      .controls,
+      .control-row,
+      .inline-controls {
+        max-width: min(520px, 95vw);
+        margin: 0 auto;
+      }
+
+      .control-row {
+        margin-top: 16px;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 10px;
+      }
+
+      .control-row + .control-row {
+        margin-top: 10px;
+      }
+
+      button {
+        border: none;
+        border-radius: 6px;
+        padding: 10px;
+        background: #8f7a66;
+        color: #fff;
+        font-size: 16px;
+        cursor: pointer;
+        transition: background 0.2s ease;
+      }
+
+      button:hover {
+        background: #9f8b76;
+      }
+
+      button.secondary {
+        background: #edc53f;
+        color: #f9f6f2;
+      }
+
+      .status-line {
+        margin-top: 16px;
+        font-size: 16px;
+        min-height: 24px;
+      }
+
+      .game-over {
+        position: absolute;
+        inset: 0;
+        background: rgba(238, 228, 218, 0.8);
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 32px;
+        font-weight: 700;
+        color: #776e65;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.2s ease;
+      }
+
+      .game-over.visible {
+        opacity: 1;
+      }
+
+      .inline-controls {
+        display: block;
+        margin-top: 12px;
+      }
+
+      .helper {
+        font-size: 13px;
+        color: #9e948a;
+        margin-top: 6px;
+      }
+
+      .depth-group {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .depth-group input[type="range"] {
+        flex: 1;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="game-container">
+    <div class="game-header">
+      <div>
+        <div class="game-title">2048</div>
+        <div class="helper">Use arrow keys or buttons to move</div>
+      </div>
+      <div class="score-actions">
+        <button id="new-game-btn" class="new-game-btn">New Game</button>
+        <div class="scores">
+          <div class="score-box">
+            <span>Score</span>
+            <strong id="score-value">0</strong>
+          </div>
+          <div class="score-box">
+            <span>Best</span>
+            <strong id="best-value">0</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="board">
+      <div id="board"></div>
+      <div class="game-over" id="game-over-banner">Game Over</div>
+    </div>
+
+    <div class="control-row">
+      <button id="restart-btn" class="secondary">Restart</button>
+      <button id="undo-btn">Undo</button>
+      <button id="delete-btn">Delete</button>
+      <button id="swap-btn">Swap</button>
+    </div>
+
+    <div class="control-row">
+      <button id="left-btn">← Left</button>
+      <button id="right-btn">→ Right</button>
+      <button id="up-btn">↑ Up</button>
+      <button id="down-btn">↓ Down</button>
+    </div>
+
+    <div class="inline-controls">
+      <div class="depth-group" style="width:100%;">
+        <label for="depth-range">AI Depth: <strong id="depth-value">3</strong></label>
+        <input id="depth-range" type="range" min="1" max="10" value="3" />
+        <button id="depth-dec">-</button>
+        <button id="depth-inc">+</button>
+        <button id="ai-btn">AI Move</button>
+      </div>
+    </div>
+
+    <div class="status-line" id="status-text">Loading...</div>
+  </div>
+
+  <script>
+    const colors = {
+      0: { bg: "#cdc1b4", color: "#776e65" },
+      2: { bg: "#eee4da", color: "#776e65" },
+      4: { bg: "#ede0c8", color: "#776e65" },
+      8: { bg: "#f2b179", color: "#f9f6f2" },
+      16: { bg: "#f59563", color: "#f9f6f2" },
+      32: { bg: "#f67c5f", color: "#f9f6f2" },
+      64: { bg: "#f65e3b", color: "#f9f6f2" },
+      128: { bg: "#edcf72", color: "#f9f6f2" },
+      256: { bg: "#edcc61", color: "#f9f6f2" },
+      512: { bg: "#edc850", color: "#f9f6f2" },
+      1024: { bg: "#edc53f", color: "#f9f6f2" },
+      2048: { bg: "#edc22e", color: "#f9f6f2" },
+    };
+
+    function tileColors(value) {
+      return colors[value] || { bg: "#3c3a32", color: "#f9f6f2" };
+    }
+
+    const interactionState = {
+      mode: null,
+      swapSelection: [],
+    };
+
+    function setLocalStatus(message) {
+      const status = document.getElementById("status-text");
+      if (status) {
+        status.textContent = message;
+      }
+    }
+
+    function setBoardMode(mode) {
+      const boardEl = document.getElementById("board");
+      if (!boardEl) return;
+      if (mode) {
+        boardEl.dataset.mode = mode;
+      } else {
+        delete boardEl.dataset.mode;
+      }
+    }
+
+    function clearSelectionHighlights() {
+      document.querySelectorAll(".tile.selected").forEach((tile) => {
+        tile.classList.remove("selected");
+      });
+    }
+
+    function syncSelectionHighlights() {
+      clearSelectionHighlights();
+      if (interactionState.mode === "swap") {
+        interactionState.swapSelection.forEach((pos) => {
+          const tile = document.querySelector(`.tile[data-pos="${pos}"]`);
+          if (tile) {
+            tile.classList.add("selected");
+          }
+        });
+      }
+    }
+
+    function clearInteractionState() {
+      interactionState.mode = null;
+      interactionState.swapSelection = [];
+      setBoardMode(null);
+      clearSelectionHighlights();
+    }
+
+    function startDeleteMode() {
+      clearInteractionState();
+      interactionState.mode = "delete";
+      setBoardMode("delete");
+      setLocalStatus("Delete mode: click a tile to clear it.");
+    }
+
+    function startSwapMode(presetPositions = []) {
+      clearInteractionState();
+      interactionState.mode = "swap";
+      interactionState.swapSelection = [...presetPositions];
+      setBoardMode("swap");
+      syncSelectionHighlights();
+      setLocalStatus(
+        interactionState.swapSelection.length === 0
+          ? "Swap mode: choose the first tile."
+          : "Swap mode: choose the second tile."
+      );
+    }
+
+    function isValidPosition(value) {
+      return Number.isInteger(value) && value >= 1 && value <= 16;
+    }
+
+    function renderBoard(grid) {
+      const board = document.getElementById("board");
+      if (!board) return;
+      board.innerHTML = "";
+
+      grid.flat().forEach((value, index) => {
+        const tile = document.createElement("div");
+        tile.className = "tile";
+        const position = index + 1;
+        tile.dataset.pos = position;
+        tile.setAttribute("data-pos", position);
+
+        const tileInner = document.createElement("div");
+        tileInner.className = "tile-inner";
+
+        const { bg, color } = tileColors(value);
+        tileInner.style.background = bg;
+        tileInner.style.color = color;
+        tileInner.textContent = value === 0 ? "" : value;
+
+        tile.appendChild(tileInner);
+        board.appendChild(tile);
+      });
+
+      syncSelectionHighlights();
+    }
+
+    async function sendAction(action, payload = {}) {
+      const res = await fetch("/action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, ...payload }),
+      });
+
+      if (!res.ok) {
+        const message = await res.text();
+        throw new Error(message);
+      }
+
+      return res.json();
+    }
+
+    function handleError(err) {
+      console.error(err);
+      const status = document.getElementById("status-text");
+      status.textContent = err.message || "Unexpected server response";
+    }
+
+    function updateUI(data) {
+      renderBoard(data.grid);
+      document.getElementById("score-value").textContent = data.score;
+      document.getElementById("best-value").textContent = data.bestScore;
+      document.getElementById("status-text").textContent = data.status;
+      document.getElementById("depth-value").textContent = data.aiDepth;
+      document.getElementById("depth-range").value = data.aiDepth;
+
+      const gameOverBanner = document.getElementById("game-over-banner");
+      if (data.gameOver) {
+        gameOverBanner.classList.add("visible");
+      } else {
+        gameOverBanner.classList.remove("visible");
+      }
+    }
+
+    function runAction(action, payload = {}) {
+      return sendAction(action, payload).then(updateUI).catch(handleError);
+    }
+
+    async function refreshState() {
+      try {
+        const res = await fetch("/state");
+        const json = await res.json();
+        updateUI(json);
+      } catch (err) {
+        handleError(err);
+      }
+    }
+
+    function attachControls() {
+      const boardElement = document.getElementById("board");
+      if (boardElement) {
+        boardElement.addEventListener("click", handleBoardClick);
+      }
+
+      document.getElementById("new-game-btn").addEventListener("click", () => {
+        clearInteractionState();
+        runAction("fresh");
+      });
+
+      document.getElementById("restart-btn").addEventListener("click", () => {
+        clearInteractionState();
+        runAction("restart");
+      });
+      document.getElementById("undo-btn").addEventListener("click", () => {
+        clearInteractionState();
+        runAction("undo");
+      });
+      document.getElementById("ai-btn").addEventListener("click", () => {
+        clearInteractionState();
+        runAction("ai");
+      });
+      document.getElementById("left-btn").addEventListener("click", () => {
+        clearInteractionState();
+        runAction("move_left");
+      });
+      document.getElementById("right-btn").addEventListener("click", () => {
+        clearInteractionState();
+        runAction("move_right");
+      });
+      document.getElementById("up-btn").addEventListener("click", () => {
+        clearInteractionState();
+        runAction("move_up");
+      });
+      document.getElementById("down-btn").addEventListener("click", () => {
+        clearInteractionState();
+        runAction("move_down");
+      });
+
+      document.getElementById("depth-range").addEventListener("change", (event) => {
+        const depth = parseInt(event.target.value, 10);
+        clearInteractionState();
+        runAction("set_depth", { depth });
+      });
+      document.getElementById("depth-inc").addEventListener("click", () => {
+        clearInteractionState();
+        runAction("depth_inc");
+      });
+      document.getElementById("depth-dec").addEventListener("click", () => {
+        clearInteractionState();
+        runAction("depth_dec");
+      });
+
+      document.getElementById("delete-btn").addEventListener("click", handleDeleteRequest);
+
+      document.getElementById("swap-btn").addEventListener("click", handleSwapRequest);
+
+      document.addEventListener("keydown", (event) => {
+        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
+          event.preventDefault();
+          const actionMap = {
+            ArrowLeft: "move_left",
+            ArrowRight: "move_right",
+            ArrowUp: "move_up",
+            ArrowDown: "move_down",
+          };
+          clearInteractionState();
+          runAction(actionMap[event.key]);
+        }
+      });
+    }
+
+    function handleDeleteRequest() {
+      if (interactionState.mode === "delete") {
+        clearInteractionState();
+        setLocalStatus("Delete mode cancelled.");
+        return;
+      }
+      startDeleteMode();
+    }
+
+    function handleSwapRequest() {
+      if (interactionState.mode === "swap") {
+        clearInteractionState();
+        setLocalStatus("Swap mode cancelled.");
+        return;
+      }
+      startSwapMode();
+    }
+
+    function handleBoardClick(event) {
+      if (!interactionState.mode) return;
+      const tile = event.target.closest(".tile");
+      if (!tile) return;
+      const position = parseInt(tile.dataset.pos, 10);
+      if (!isValidPosition(position)) return;
+
+      if (interactionState.mode === "delete") {
+        runAction("delete", { position })
+          .finally(() => {
+            clearInteractionState();
+          });
+        return;
+      }
+
+      if (interactionState.mode === "swap") {
+        if (interactionState.swapSelection.length === 0) {
+          interactionState.swapSelection = [position];
+          syncSelectionHighlights();
+          setLocalStatus("Swap mode: choose the second tile.");
+          return;
+        }
+
+        if (interactionState.swapSelection.length === 1) {
+          const first = interactionState.swapSelection[0];
+          if (first === position) {
+            return;
+          }
+          interactionState.swapSelection.push(position);
+          syncSelectionHighlights();
+          const [a, b] = interactionState.swapSelection;
+          runAction("swap", { first: a, second: b })
+            .finally(() => {
+              clearInteractionState();
+            });
+        }
+      }
+    }
+
+    attachControls();
+    refreshState();
+  </script>
+</body>
+</html>
