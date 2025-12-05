@@ -17,5 +17,5 @@ dune exec web/webpage.exe
 
 ## TODO:
 1. limited undo, delete, swap times
-
+2. explanation about UI page
 8. scale 5*5 (probably not doing)
