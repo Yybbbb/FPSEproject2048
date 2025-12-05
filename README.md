@@ -3,7 +3,7 @@
 ## Usage
 Go into project2048 folder:
 ```
-cd project 2048
+cd project2048
 ```
 Try in terminal:
 ```
