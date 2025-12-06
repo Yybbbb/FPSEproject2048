@@ -5,20 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>2048 · Dream + OCaml</title>
     <style>
+      /* --- FONTS & GLOBALS --- */
+      @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap');
       :root {
         font-family: "Lato", "Helvetica Neue", Arial, sans-serif;
         background: #faf8ef;
         color: #776e65;
       }
 
-      * {
-        box-sizing: border-box;
-      }
+      * { box-sizing: border-box; }
 
       body {
         min-height: 100vh;
         display: flex;
         align-items: center;
+        font-family: "Nunito", "Helvetica Neue", Arial, sans-serif;
         justify-content: center;
         padding: 30px 12px;
       }
@@ -29,6 +30,7 @@
         padding: 20px;
       }
 
+      /* --- HEADER & SCORES --- */
       .game-header {
         display: flex;
         justify-content: space-between;
@@ -63,14 +65,9 @@
         transition: background 0.2s ease;
       }
 
-      .new-game-btn:hover {
-        background: #f1d268;
-      }
+      .new-game-btn:hover { background: #f1d268; }
 
-      .scores {
-        display: flex;
-        gap: 8px;
-      }
+      .scores { display: flex; gap: 8px; }
 
       .score-box {
         background: #bbada0;
@@ -88,10 +85,9 @@
         letter-spacing: 0.08em;
       }
 
-      .score-box strong {
-        font-size: 22px;
-      }
+      .score-box strong { font-size: 22px; }
 
+      /* --- GAME BOARD (GRID) --- */
       .board {
         position: relative;
         background: #bbada0;
@@ -108,9 +104,10 @@
         gap: 18px;
       }
 
+      /* --- TILES --- */
       .tile {
         width: 100%;
-        padding-top: 100%;
+        padding-top: 100%; /* Enforces 1:1 aspect ratio */
         border-radius: 10px;
         position: relative;
         text-align: center;
@@ -122,9 +119,8 @@
         transition: transform 100ms ease-in;
       }
 
-      #board[data-mode] .tile {
-        cursor: pointer;
-      }
+      /* Enable clicks on tiles only during Swap/Delete modes */
+      #board[data-mode] .tile { cursor: pointer; }
 
       .tile.selected .tile-inner {
         box-shadow: 0 0 0 3px rgba(246, 94, 59, 0.45) inset;
@@ -141,9 +137,8 @@
         transition: transform 0.25s ease, background 0.25s ease, color 0.25s ease;
       }
 
-      .controls,
-      .control-row,
-      .inline-controls {
+      /* --- CONTROLS --- */
+      .controls, .control-row, .inline-controls {
         max-width: min(520px, 95vw);
         margin: 0 auto;
       }
@@ -155,9 +150,7 @@
         gap: 10px;
       }
 
-      .control-row + .control-row {
-        margin-top: 10px;
-      }
+      .control-row + .control-row { margin-top: 10px; }
 
       button {
         border: none;
@@ -170,9 +163,7 @@
         transition: background 0.2s ease;
       }
 
-      button:hover {
-        background: #9f8b76;
-      }
+      button:hover { background: #9f8b76; }
 
       button.secondary {
         background: #edc53f;
@@ -185,6 +176,7 @@
         min-height: 24px;
       }
 
+      /* --- GAME OVER OVERLAY --- */
       .game-over {
         position: absolute;
         inset: 0;
@@ -201,9 +193,7 @@
         transition: opacity 0.2s ease;
       }
 
-      .game-over.visible {
-        opacity: 1;
-      }
+      .game-over.visible { opacity: 1; }
 
       .inline-controls {
         display: block;
@@ -223,9 +213,7 @@
         flex-wrap: wrap;
       }
 
-      .depth-group input[type="range"] {
-        flex: 1;
-      }
+      .depth-group input[type="range"] { flex: 1; }
     </style>
   </head>
   <body>
@@ -236,7 +224,7 @@
         <div class="helper">Use arrow keys or buttons to move</div>
       </div>
       <div class="score-actions">
-        <button id="new-game-btn" class="new-game-btn">New Game</button>
+        <button id="new-game-btn" class="new-game-btn"><u>N</u>ew Game</button>
         <div class="scores">
           <div class="score-box">
             <span>Score</span>
@@ -256,10 +244,10 @@
     </div>
 
     <div class="control-row">
-      <button id="restart-btn" class="secondary">Restart</button>
-      <button id="undo-btn">Undo</button>
-      <button id="delete-btn">Delete</button>
-      <button id="swap-btn">Swap</button>
+      <button id="restart-btn" class="secondary"><u>R</u>estart</button>
+      <button id="undo-btn"><u>U</u>ndo</button>
+      <button id="delete-btn"><u>D</u>elete</button>
+      <button id="swap-btn"><u>S</u>wap</button>
     </div>
 
     <div class="control-row">
@@ -275,7 +263,7 @@
         <input id="depth-range" type="range" min="1" max="10" value="3" />
         <button id="depth-dec">-</button>
         <button id="depth-inc">+</button>
-        <button id="ai-btn">AI Move</button>
+        <button id="ai-btn"><u>A</u>I Move</button>
       </div>
     </div>
 
@@ -283,6 +271,7 @@
   </div>
 
   <script>
+    /* --- CONFIGURATION --- */
     const colors = {
       0: { bg: "#cdc1b4", color: "#776e65" },
       2: { bg: "#eee4da", color: "#776e65" },
@@ -302,9 +291,10 @@
       return colors[value] || { bg: "#3c3a32", color: "#f9f6f2" };
     }
 
+    /* --- STATE MANAGEMENT --- */
     const interactionState = {
-      mode: null,
-      swapSelection: [],
+      mode: null,          // 'swap', 'delete', or null
+      swapSelection: [],   // Stores positions of tiles selected for swapping
     };
 
     function setLocalStatus(message) {
@@ -314,6 +304,7 @@
       }
     }
 
+    /* Toggles data-mode attribute on board for CSS styling (cursor pointer) */
     function setBoardMode(mode) {
       const boardEl = document.getElementById("board");
       if (!boardEl) return;
@@ -349,6 +340,7 @@
       clearSelectionHighlights();
     }
 
+    /* --- MODE HANDLERS --- */
     function startDeleteMode() {
       clearInteractionState();
       interactionState.mode = "delete";
@@ -373,6 +365,8 @@
       return Number.isInteger(value) && value >= 1 && value <= 16;
     }
 
+    /* --- RENDERING --- */
+    // Rebuilds the board HTML from scratch based on grid data
     function renderBoard(grid) {
       const board = document.getElementById("board");
       if (!board) return;
@@ -400,6 +394,7 @@
       syncSelectionHighlights();
     }
 
+    /* --- NETWORK CALLS --- */
     async function sendAction(action, payload = {}) {
       const res = await fetch("/action", {
         method: "POST",
@@ -441,6 +436,7 @@
       return sendAction(action, payload).then(updateUI).catch(handleError);
     }
 
+    /* Fetch initial state on load */
     async function refreshState() {
       try {
         const res = await fetch("/state");
@@ -451,12 +447,14 @@
       }
     }
 
+    /* --- EVENT LISTENERS --- */
     function attachControls() {
       const boardElement = document.getElementById("board");
       if (boardElement) {
         boardElement.addEventListener("click", handleBoardClick);
       }
 
+      // Button listeners
       document.getElementById("new-game-btn").addEventListener("click", () => {
         clearInteractionState();
         runAction("fresh");
@@ -491,6 +489,7 @@
         runAction("move_down");
       });
 
+      // AI Depth Slider
       document.getElementById("depth-range").addEventListener("change", (event) => {
         const depth = parseInt(event.target.value, 10);
         clearInteractionState();
@@ -505,21 +504,41 @@
         runAction("depth_dec");
       });
 
+      // Mode toggles
       document.getElementById("delete-btn").addEventListener("click", handleDeleteRequest);
-
       document.getElementById("swap-btn").addEventListener("click", handleSwapRequest);
 
+      // Keyboard shortcuts
       document.addEventListener("keydown", (event) => {
-        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
+        // Prevent default browser behavior for game keys
+        const gameKeys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "a", "u", "r", "s", "d", "n"];
+        if (gameKeys.includes(event.key)) {
           event.preventDefault();
+        }
+
+        const key = event.key;
+
+        // 1. Immediate Actions (Movement, AI, Undo, Restart)
+        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "a", "u", "r", "n"].includes(key)) {
           const actionMap = {
             ArrowLeft: "move_left",
             ArrowRight: "move_right",
             ArrowUp: "move_up",
             ArrowDown: "move_down",
+            a: "ai",
+            u: "undo",
+            r: "restart",
+            n:"fresh",
           };
           clearInteractionState();
-          runAction(actionMap[event.key]);
+          runAction(actionMap[key]);
+        }
+        // 2. Mode Toggle Actions (Swap, Delete)
+        else if (key === "s") {
+          handleSwapRequest();
+        }
+        else if (key === "d") {
+          handleDeleteRequest();
         }
       });
     }
@@ -542,6 +561,7 @@
       startSwapMode();
     }
 
+    // Handles tile clicks during special modes (swap/delete)
     function handleBoardClick(event) {
       if (!interactionState.mode) return;
       const tile = event.target.closest(".tile");
