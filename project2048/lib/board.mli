@@ -18,7 +18,7 @@ val grid : t -> int list list
 (** [grid b] is the 4x4 matrix for rendering expressed as a list of rows. *)
 val score : t -> int
 val best_score : t-> int
-
+val unchanged : t -> t -> bool
 val move_left  : t -> t
 val move_right : t -> t
 val move_up    : t -> t
@@ -27,14 +27,12 @@ val move_down  : t -> t
     - slide tiles
     - merge equal touching tiles once
     - fill zeros
-    For now you can just return [t] as-is so the UI compiles.
 *)
 
 val set_cell : int list list -> int -> int -> int -> int list list
 
 val add_random_tile : t -> t
 (** After a successful move, spawn 2 or 4 in an empty cell.
-    For now, stub this as identity.
 *)
 
 
