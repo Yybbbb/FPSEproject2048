@@ -5,13 +5,16 @@ let set_cell = Board.set_cell
 let side_len = 4
 let grid_size = side_len * side_len
 
+(* get the tile value of (row,col) from the grid *)
 let tile_value (grid: int list list) (row: int) (col : int) : int = 
   let row = List.nth_exn grid row in
   List.nth_exn row col
 
+(* Undo: back to previous grid *)
 let undo (t : t) : t =
   { t with grid = t.prev_grid; score = t.prev_score; prev_grid = t.grid; prev_score = t.score }
 
+(* Delete: delete (let 0) the chosen tile *)
 let delete (st : t) (pos : int) : t =
   let grid = st.grid in
   if pos < 1 || pos > grid_size then
@@ -23,7 +26,7 @@ let delete (st : t) (pos : int) : t =
   let new_grid = set_cell grid row_idx col_idx 0 in
   { st with grid = new_grid; prev_grid = grid; prev_score = st.score }
 
-
+(* Swap: swap the value of the chosen tile *)
 let swap (st : t) (pos1 : int) (pos2 : int) : t =
   let grid = st.grid in
   if pos1<1 || pos1>grid_size || pos2<1 || pos2>grid_size then
@@ -36,3 +39,11 @@ let swap (st : t) (pos1 : int) (pos2 : int) : t =
   let new_grid0 = set_cell grid row1 col1 v2 in
   let new_grid = set_cell new_grid0 row2 col2 v1 in
   { st with grid = new_grid; prev_grid = grid; prev_score = st.score }
+
+
+(* Input the position number in the terminal
+  position number of the whole grid is
+   [1   2   3   4 ]
+   [5   6   7   8 ]
+   [9   10  11  12]
+   [13  14  15  16] *)
