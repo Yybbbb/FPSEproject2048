@@ -22,7 +22,7 @@ dune exec web/webpage.exe
 
 1. All gaming logic and code in bin/game2048.ml and lib/board.ml.
 2. All game operation logic and code in lib/operate.ml.
-3. The AI solver logic and code based on Expectimax in lib/ai.ml.
+3. The AI solver logic and code based on Expectimax in lib/al.ml.
 4. Test cases for both gaming and the AI solver in test/test_project2048.ml.
 5. The frontend webpage and UI in web/.
 
