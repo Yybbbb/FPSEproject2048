@@ -57,7 +57,13 @@ let json_of_board (board:Board.t) : Json.t =
     ; "aiDepth", `Int (!state).ai_depth
     ; "status", `String (!state).status
     ; "gameOver", `Bool (Board.end_game board)
-    ; "canUndo", `Bool (board.prev_grid <> board.grid || board.prev_score <> board.score)
+    ; "canUndo",
+      `Bool (
+        (board.prev_grid <> board.grid || board.prev_score <> board.score)
+        && Board.undo_remaining board > 0)
+    ; "undoRemaining", `Int (Board.undo_remaining board)
+    ; "deleteRemaining", `Int (Board.delete_remaining board)
+    ; "swapRemaining", `Int (Board.swap_remaining board)
     ]
 
 let respond_state () =
@@ -96,7 +102,11 @@ let handle_ai_move () =
 let delete_tile (pos:int) : unit =
   try
     let next = Operate.delete (!state).board pos in
-    update_state ~board:next ~status:(Some (Printf.sprintf "Cleared tile #%d" pos)) ()
+    let remaining = Board.delete_remaining next in
+    update_state
+      ~board:next
+      ~status:(Some (Printf.sprintf "Cleared tile #%d. Delete left: %d" pos remaining))
+      ()
   with
   | Invalid_argument msg ->
       update_state ~status:(Some (Printf.sprintf "Delete failed: %s" msg)) ()
@@ -104,9 +114,10 @@ let delete_tile (pos:int) : unit =
 let swap_tiles (pos1:int) (pos2:int) : unit =
   try
     let next = Operate.swap (!state).board pos1 pos2 in
+    let remaining = Board.swap_remaining next in
     update_state
       ~board:next
-      ~status:(Some (Printf.sprintf "Swapped tiles %d and %d" pos1 pos2))
+      ~status:(Some (Printf.sprintf "Swapped tiles %d and %d. Swap left: %d" pos1 pos2 remaining))
       ()
   with
   | Invalid_argument msg ->
@@ -141,8 +152,16 @@ let handle_action (req : Dream.request) : Dream.response Lwt.t =
        | "fresh" ->
            state := initial_state
        | "undo" ->
-           let next = Operate.undo (!state).board in
-           update_state ~board:next ~status:(Some "Undid last move") ()
+           (try
+              let next = Operate.undo (!state).board in
+              let remaining = Board.undo_remaining next in
+              update_state
+                ~board:next
+                ~status:(Some (Printf.sprintf "Undid last move. Undo left: %d" remaining))
+                ()
+            with
+            | Invalid_argument msg ->
+                update_state ~status:(Some (Printf.sprintf "Undo failed: %s" msg)) ())
        | "ai" -> handle_ai_move ()
        | "depth_inc" ->
            let new_depth = clamp_depth ((!state).ai_depth + 1) in
@@ -186,4 +205,3 @@ let () =
        ; Dream.get "/state" get_state
        ; Dream.post "/action" handle_action
        ]
-

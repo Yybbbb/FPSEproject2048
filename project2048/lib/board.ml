@@ -6,11 +6,16 @@ type t = {
   score : int;               (* NEW: running total score *)
   prev_grid : int list list;
   prev_score : int;
-  best_score : int
+  best_score : int;
+  undo_remaining : int;
+  delete_remaining : int;
+  swap_remaining : int;
 }
 
 (* single RNG state for the whole module *)
 let rng : Random.State.t = Random.State.make_self_init ()
+
+let max_special_uses = 3
 
 let empty_grid () =
   List.init 4 ~f:(fun _ -> List.init 4 ~f:(fun _ -> 0))
@@ -50,20 +55,45 @@ let add_random_tile (state : t) : t =
       let idx = Random.State.int rng (List.length cells) in
       let r, c = List.nth_exn cells idx in
       let g = set_cell state.grid r c (spawn_value ()) in
-      { grid = g; score = state.score; prev_grid = state.prev_grid; prev_score = state.prev_score; best_score = state.best_score }
+      { state with grid = g }
 
 let new_game () : t =
   (* start from empty, then add two tiles; score starts at 0 *)
-  let t0 = { grid = empty_grid (); score = 0; prev_grid = empty_grid (); prev_score = 0; best_score = 0 } in
+  let base =
+    { grid = empty_grid ()
+    ; score = 0
+    ; prev_grid = empty_grid ()
+    ; prev_score = 0
+    ; best_score = 0
+    ; undo_remaining = max_special_uses
+    ; delete_remaining = max_special_uses
+    ; swap_remaining = max_special_uses
+    }
+  in
+  let t0 = base in
   t0 |> add_random_tile |> add_random_tile
 
 let restart (state : t) : t = 
-  let t1 = { grid = empty_grid (); score = 0; prev_grid = empty_grid (); prev_score = 0; best_score = state.best_score } in
+  let base =
+    { grid = empty_grid ()
+    ; score = 0
+    ; prev_grid = empty_grid ()
+    ; prev_score = 0
+    ; best_score = state.best_score
+    ; undo_remaining = max_special_uses
+    ; delete_remaining = max_special_uses
+    ; swap_remaining = max_special_uses
+    }
+  in
+  let t1 = base in
   t1 |> add_random_tile |> add_random_tile
 
 let grid  t = t.grid
 let score t = t.score
 let best_score t = t.best_score
+let undo_remaining t = t.undo_remaining
+let delete_remaining t = t.delete_remaining
+let swap_remaining t = t.swap_remaining
 
 (* movement and adjustment of grid for moving *)
 
@@ -152,13 +182,15 @@ let move_dir (dir : direction) (state:t) : t =
   let new_score = state.score + gained in
   
   (* Construct the state as if the move happened *)
-  let moved_state = { 
-    grid = new_m; 
-    score = new_score; 
-    prev_grid = m; 
-    prev_score = state.score;
-    best_score = Int.max state.best_score new_score
-  } in
+  let moved_state =
+    { state with
+      grid = new_m;
+      score = new_score;
+      prev_grid = m;
+      prev_score = state.score;
+      best_score = Int.max state.best_score new_score
+    }
+  in
 
   (* If the move did nothing, return original 't'.
      If it changed something, spawn a random tile on 'moved_state'. *)

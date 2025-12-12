@@ -12,7 +12,10 @@ type raw_board = {
   score      : int;
   prev_grid  : int list list;
   prev_score : int;
-  best_score : int; 
+  best_score : int;
+  undo_remaining : int;
+  delete_remaining : int;
+  swap_remaining : int;
 } [@@warning "-69"]
 
 let board_of_grid (g : int list list) : Board.t =
@@ -22,6 +25,9 @@ let board_of_grid (g : int list list) : Board.t =
     prev_grid = g;
     prev_score = 0;
     best_score = 0;
+    undo_remaining = 3;
+    delete_remaining = 3;
+    swap_remaining = 3;
   } in
   (Obj.magic rb : Board.t)
 
@@ -479,14 +485,34 @@ let test_operate_preserves_score () =
   (* Operations shouldn't reset the score to 0 *)
   let g = [[2; 0; 0; 0]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0]] in
   (* Hack to set initial score to 100 *)
-  let raw : raw_board = { grid = g; score = 100; prev_grid = g; prev_score = 90; best_score = 200 } in
+  let raw : raw_board =
+    { grid = g
+    ; score = 100
+    ; prev_grid = g
+    ; prev_score = 90
+    ; best_score = 200
+    ; undo_remaining = 3
+    ; delete_remaining = 3
+    ; swap_remaining = 3
+    }
+  in
   let b = (Obj.magic raw : Board.t) in
   
   let b_del = Operate.delete b 1 in
   if Board.score b_del <> 100 then
     failwith "test_operate_preserves_score: Delete changed the current score";
     
-  let raw2 : raw_board = { grid = [[2; 4; 0; 0]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0]]; score = 50; prev_grid = g; prev_score = 40; best_score = 100 } in
+  let raw2 : raw_board =
+    { grid = [[2; 4; 0; 0]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0]]
+    ; score = 50
+    ; prev_grid = g
+    ; prev_score = 40
+    ; best_score = 100
+    ; undo_remaining = 3
+    ; delete_remaining = 3
+    ; swap_remaining = 3
+    }
+  in
   let b2 = (Obj.magic raw2 : Board.t) in
   let b_swap = Operate.swap b2 1 2 in
   
@@ -494,6 +520,81 @@ let test_operate_preserves_score () =
     failwith "test_operate_preserves_score: Swap changed the current score"
   else
     print_endline "✓ test_operate_preserves_score: PASS"
+
+let test_special_usage_limits () =
+  let base_grid =
+    [ [2; 0; 0; 0];
+      [0; 0; 0; 0];
+      [0; 0; 0; 0];
+      [0; 0; 0; 0] ]
+  in
+  (* Undo should decrement remaining uses and fail when exhausted. *)
+  let raw_undo : raw_board =
+    { grid = base_grid
+    ; score = 0
+    ; prev_grid = base_grid
+    ; prev_score = 0
+    ; best_score = 0
+    ; undo_remaining = 1
+    ; delete_remaining = 3
+    ; swap_remaining = 3
+    }
+  in
+  let board_undo = (Obj.magic raw_undo : Board.t) in
+  let board_after_move = Board.move_right board_undo in
+  let board_after_undo = Operate.undo board_after_move in
+  if Board.undo_remaining board_after_undo <> 0 then
+    failwith "test_special_usage_limits: Undo did not decrement remaining uses";
+  let raw_no_undo = { raw_undo with undo_remaining = 0; prev_grid = base_grid; grid = Board.grid board_after_move } in
+  (match Result.try_with (fun () -> Operate.undo (Obj.magic raw_no_undo : Board.t)) with
+   | Error (Invalid_argument _) -> ()
+   | Ok _ ->
+       failwith "test_special_usage_limits: Undo should fail when no uses remain"
+   | Error _ -> failwith "test_special_usage_limits: Undo raised unexpected exception");
+
+  (* Delete should decrement remaining uses and fail when exhausted. *)
+  let raw_delete : raw_board =
+    { raw_undo with delete_remaining = 1; undo_remaining = 3; swap_remaining = 3 }
+  in
+  let board_delete = (Obj.magic raw_delete : Board.t) in
+  let board_after_delete = Operate.delete board_delete 1 in
+  if Board.delete_remaining board_after_delete <> 0 then
+    failwith "test_special_usage_limits: Delete did not decrement remaining uses";
+  let raw_no_delete = { raw_delete with delete_remaining = 0 } in
+  (match Result.try_with (fun () -> Operate.delete (Obj.magic raw_no_delete : Board.t) 1) with
+   | Error (Invalid_argument _) -> ()
+   | Ok _ ->
+       failwith "test_special_usage_limits: Delete should fail when no uses remain"
+   | Error _ -> failwith "test_special_usage_limits: Delete raised unexpected exception");
+
+  (* Swap should decrement remaining uses and fail when exhausted. *)
+  let swap_grid =
+    [ [2; 4; 0; 0];
+      [0; 0; 0; 0];
+      [0; 0; 0; 0];
+      [0; 0; 0; 0] ]
+  in
+  let raw_swap : raw_board =
+    { grid = swap_grid
+    ; score = 0
+    ; prev_grid = swap_grid
+    ; prev_score = 0
+    ; best_score = 0
+    ; undo_remaining = 3
+    ; delete_remaining = 3
+    ; swap_remaining = 1
+    }
+  in
+  let board_swap = (Obj.magic raw_swap : Board.t) in
+  let board_after_swap = Operate.swap board_swap 1 2 in
+  if Board.swap_remaining board_after_swap <> 0 then
+    failwith "test_special_usage_limits: Swap did not decrement remaining uses";
+  let raw_no_swap = { raw_swap with swap_remaining = 0 } in
+  (match Result.try_with (fun () -> Operate.swap (Obj.magic raw_no_swap : Board.t) 1 2) with
+   | Error (Invalid_argument _) -> print_endline "✓ test_special_usage_limits: PASS"
+   | Ok _ ->
+       failwith "test_special_usage_limits: Swap should fail when no uses remain"
+   | Error _ -> failwith "test_special_usage_limits: Swap raised unexpected exception")
 
 (* ------------------------------------------------------------------------- *)
 (* Entry point: run all tests *)
@@ -538,5 +639,6 @@ let () =
   test_operate_swap_bounds ();
   test_operate_swap_same_pos ();
   test_operate_preserves_score ();
+  test_special_usage_limits ();
   
   print_endline "\n🎉 All tests completed successfully."

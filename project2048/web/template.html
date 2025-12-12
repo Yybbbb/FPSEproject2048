@@ -152,6 +152,26 @@
 
       .control-row + .control-row { margin-top: 10px; }
 
+      .usage-row {
+        margin-top: 12px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        font-size: 15px;
+      }
+
+      .usage-pill {
+        background: #eee0cf;
+        border-radius: 8px;
+        padding: 6px 10px;
+        color: #8f7a66;
+        min-width: 140px;
+      }
+
+      .usage-pill strong {
+        color: #5c4b3b;
+      }
+
       button {
         border: none;
         border-radius: 6px;
@@ -248,6 +268,12 @@
       <button id="undo-btn"><u>U</u>ndo</button>
       <button id="delete-btn"><u>D</u>elete</button>
       <button id="swap-btn"><u>S</u>wap</button>
+    </div>
+
+    <div class="usage-row">
+      <div class="usage-pill">Undo left: <strong id="undo-remaining">3</strong></div>
+      <div class="usage-pill">Delete left: <strong id="delete-remaining">3</strong></div>
+      <div class="usage-pill">Swap left: <strong id="swap-remaining">3</strong></div>
     </div>
 
     <div class="control-row">
@@ -423,6 +449,12 @@
       document.getElementById("status-text").textContent = data.status;
       document.getElementById("depth-value").textContent = data.aiDepth;
       document.getElementById("depth-range").value = data.aiDepth;
+      document.getElementById("undo-remaining").textContent = data.undoRemaining;
+      document.getElementById("delete-remaining").textContent = data.deleteRemaining;
+      document.getElementById("swap-remaining").textContent = data.swapRemaining;
+      document.getElementById("undo-btn").disabled = !data.canUndo;
+      document.getElementById("delete-btn").disabled = data.deleteRemaining <= 0;
+      document.getElementById("swap-btn").disabled = data.swapRemaining <= 0;
 
       const gameOverBanner = document.getElementById("game-over-banner");
       if (data.gameOver) {
@@ -544,6 +576,10 @@
     }
 
     function handleDeleteRequest() {
+      if (document.getElementById("delete-btn").disabled) {
+        setLocalStatus("Delete unavailable: no uses remaining this game.");
+        return;
+      }
       if (interactionState.mode === "delete") {
         clearInteractionState();
         setLocalStatus("Delete mode cancelled.");
@@ -553,6 +589,10 @@
     }
 
     function handleSwapRequest() {
+      if (document.getElementById("swap-btn").disabled) {
+        setLocalStatus("Swap unavailable: no uses remaining this game.");
+        return;
+      }
       if (interactionState.mode === "swap") {
         clearInteractionState();
         setLocalStatus("Swap mode cancelled.");

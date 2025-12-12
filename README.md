@@ -25,9 +25,8 @@ dune exec web/webpage.exe
 3. The AI solver logic and code based on Expectimax in lib/al.ml.
 4. Test cases for both gaming and the AI solver in test/test_project2048.ml.
 5. The frontend webpage and UI in web/.
+6. Per-game usage limits (3 per game) for undo/delete/swap with remaining counts shown in both CLI and web UIs.
 
 ## In progress:
 
-1. Adding usage limits for the operations (undo, delete, and swap).
-2. Improving the frontend page such as adding in-game instructions for players.
-
+1. Improving the frontend page such as adding in-game instructions for players.

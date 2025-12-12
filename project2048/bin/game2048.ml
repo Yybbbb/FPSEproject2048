@@ -48,15 +48,19 @@ let draw_board (board : Board.t) : Notty.image =
 (* assemble the full screen image *)
 let render_state (st : game_state) (status : string): Notty.image =
   let board = st.board in
-
+  let undo_left = Board.undo_remaining board in
+  let delete_left = Board.delete_remaining board in
+  let swap_left = Board.swap_remaining board in
   I.vcat
     [ I.string A.(fg lightgreen ++ bg black) "2048 in OCaml!"
     ; I.void 0 1
     ; draw_board board
     ; I.void 0 1
-    ; I.string A.(fg lightblue ++ bg black) "Use arrow keys to play, q to quit, u to undo (only once),d to delete (1 tile), s to swap (value of 2 tile) a = AI move, +/- = depth"
+    ; I.string A.(fg lightblue ++ bg black) "Use arrows, q=quit, u=undo, d=delete, s=swap (each special can be used 3 times per game), a=AI, +/-=depth"
         ; I.string A.(fg red ++ bg black) (Printf.sprintf "Current Score: %d" (Board.score st.board))  (* REPLACED “Testing123” *)
     ; I.string A. (fg red ++ bg black) (Printf.sprintf "Best Score: %d" (Board.best_score st.board))
+    ; I.string A.(fg yellow ++ bg black)
+        (Printf.sprintf "Undo left: %d | Delete left: %d | Swap left: %d" undo_left delete_left swap_left)
     ; I.string A.(fg lightgreen ++ bg black) status
     ; I.string A.(fg red ++ bg black)
         (Printf.sprintf "Score: %d  |  AI depth: %d" (Board.score board) st.ai_depth)
@@ -129,15 +133,22 @@ let rec main_loop (term : Notty_unix.Term.t) (state : game_state) (status : stri
     match Term.event term with
     | `Key (`ASCII 'q', _) -> ()
     | `Key (`ASCII 'u', _) ->
-        let b' = Operate.undo board in
-        main_loop term { state with board = b' } "Undo to previous grid"
+        (try
+           let b' = Operate.undo board in
+           let remaining = Board.undo_remaining b' in
+           main_loop term { state with board = b' }
+             (Printf.sprintf "Undo to previous grid (%d left)" remaining)
+         with
+         | Invalid_argument msg -> main_loop term state msg)
     | `Key (`ASCII 'd', _) ->
       (match read_input_int term state "Delete position (1-16): " with
       | Error msg -> main_loop term state msg
       | Ok pos -> 
         try
           let st' = Operate.delete state.board pos in
-          main_loop term {state with board = st'} (Printf.sprintf "Delete tile at %d" pos)
+          let remaining = Board.delete_remaining st' in
+          main_loop term {state with board = st'}
+            (Printf.sprintf "Delete tile at %d (%d left)" pos remaining)
         with
         | Invalid_argument msg -> main_loop term state msg)
     | `Key (`ASCII 's', _) ->
@@ -146,7 +157,9 @@ let rec main_loop (term : Notty_unix.Term.t) (state : game_state) (status : stri
       | Ok (pos1, pos2) ->
         try
           let st' = Operate.swap state.board pos1 pos2 in
-          main_loop term {state with board = st'} (Printf.sprintf "Swapped %d and %d" pos1 pos2)
+          let remaining = Board.swap_remaining st' in
+          main_loop term {state with board = st'}
+            (Printf.sprintf "Swapped %d and %d (%d left)" pos1 pos2 remaining)
         with
         | Invalid_argument msg -> main_loop term state msg)
 

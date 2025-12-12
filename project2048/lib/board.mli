@@ -4,7 +4,10 @@ type t = {
   score : int;               (* NEW: running total score *)
   prev_grid : int list list;
   prev_score : int;
-  best_score : int
+  best_score : int;
+  undo_remaining : int;
+  delete_remaining : int;
+  swap_remaining : int;
 }
 
 val new_game : unit -> t
@@ -18,6 +21,9 @@ val grid : t -> int list list
 (** [grid b] is the 4x4 matrix for rendering expressed as a list of rows. *)
 val score : t -> int
 val best_score : t-> int
+val undo_remaining : t -> int
+val delete_remaining : t -> int
+val swap_remaining : t -> int
 val unchanged : t -> t -> bool
 val move_left  : t -> t
 val move_right : t -> t
@@ -34,6 +40,5 @@ val set_cell : int list list -> int -> int -> int -> int list list
 val add_random_tile : t -> t
 (** After a successful move, spawn 2 or 4 in an empty cell.
 *)
-
 
 
