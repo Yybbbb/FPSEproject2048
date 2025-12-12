@@ -3,17 +3,23 @@ open Lwt.Syntax
 module Json = Yojson.Safe
 module Util = Yojson.Safe.Util
 
+(* --- STATE TYPES --- *)
+(* Holds the global state for the web server (board, AI settings, status text) *)
 type ui_state = {
   board : Board.t;
   ai_depth : int;
   status : string;
 }
 
+(* --- INITIALIZATION --- *)
 let initial_state =
   { board = Board.new_game (); ai_depth = 3; status = "A new 2048 game has started. Have fun!" }
 
+(* Mutable reference to persist state across HTTP requests *)
 let state = ref initial_state
 
+(* --- TEMPLATE LOADING --- *)
+(* Lazily load the HTML file so we don't read from disk on every request *)
 let html_template =
   lazy (
     let template_path =
@@ -26,12 +32,12 @@ let html_template =
     data
   )
 
-(* let boards_equal a b =
-  Board.grid a = Board.grid b && Board.score a = Board.score b *)
-
+(* --- HELPERS --- *)
+(* Appends "Game Over" to the status if no moves are left *)
 let finalize_status (base_msg:string) (board:Board.t) : string =
   if Board.end_game board then base_msg ^ " | No moves left. Game over." else base_msg
 
+(* Updates the global state reference, allowing partial updates *)
 let update_state ?(status = None) ?board ?ai_depth () : unit =
   let current = !state in
   let next_board = Option.value board ~default:current.board in
@@ -43,8 +49,7 @@ let update_state ?(status = None) ?board ?ai_depth () : unit =
   in
   state := { board = next_board; ai_depth = next_depth; status = status_text }
 
-
-  
+(* Converts the Board state into a JSON object for the frontend *)
 let json_of_board (board:Board.t) : Json.t =
   let rows =
     Board.grid board
@@ -66,12 +71,16 @@ let json_of_board (board:Board.t) : Json.t =
     ; "swapRemaining", `Int (Board.swap_remaining board)
     ]
 
+(* Sends the current state as a JSON response *)
 let respond_state () =
   (!state).board
   |> json_of_board
   |> Json.to_string
   |> Dream.json
 
+(* --- GAME LOGIC HANDLERS --- *)
+
+(* Applies a move function (like Board.move_left), updates state if changed *)
 let handle_move (move_fn:Board.t -> Board.t) (label:string) : unit =
   let current = (!state).board in
   let next = move_fn current in
@@ -81,10 +90,12 @@ let handle_move (move_fn:Board.t -> Board.t) (label:string) : unit =
   in
   update_state ~board:next ~status:(Some message) ()
 
+(* Clamps AI depth between 1 and 10 *)
 let clamp_depth (depth :int) : int =
   let depth = max 1 depth in
   min 10 depth
 
+(* Runs the AI solver and executes the best move *)
 let handle_ai_move () =
   match Al.best_move ~max_depth:(!state).ai_depth (!state).board with
   | None ->
@@ -99,6 +110,7 @@ let handle_ai_move () =
       in
       handle_move move_fn "AI performed a move"
 
+(* Wrapper for Operate.delete with error handling *)
 let delete_tile (pos:int) : unit =
   try
     let next = Operate.delete (!state).board pos in
@@ -111,6 +123,7 @@ let delete_tile (pos:int) : unit =
   | Invalid_argument msg ->
       update_state ~status:(Some (Printf.sprintf "Delete failed: %s" msg)) ()
 
+(* Wrapper for Operate.swap with error handling *)
 let swap_tiles (pos1:int) (pos2:int) : unit =
   try
     let next = Operate.swap (!state).board pos1 pos2 in
@@ -124,16 +137,22 @@ let swap_tiles (pos1:int) (pos2:int) : unit =
       update_state ~status:(Some (Printf.sprintf "Swap failed: %s" msg)) ()
 
 
+(* --- ROUTE HANDLERS --- *)
+
+(* Serve the HTML page *)
 let main_page (_req : Dream.request) : Dream.response Lwt.t =
   Dream.html (Lazy.force html_template)
 
+(* API: Get current state *)
 let get_state _req = respond_state ()
 
+(* Helper to extract an integer field from JSON *)
 let parse_int_field (name : string) (json : Json.t) : int option =
   match Util.member name json with
   | `Null -> None
   | v -> (try Some (Util.to_int v) with _ -> None)
 
+(* API: Handle actions (moves, restart, undo, AI, etc.) *)
 let handle_action (req : Dream.request) : Dream.response Lwt.t =
   let* body = Dream.body req in
   let json =
@@ -142,10 +161,13 @@ let handle_action (req : Dream.request) : Dream.response Lwt.t =
   match Util.member "action" json with
   | `String action -> (
       (match action with
+       (* Standard Moves *)
        | "move_left" -> handle_move Board.move_left "Moved left"
        | "move_right" -> handle_move Board.move_right "Moved right"
        | "move_up" -> handle_move Board.move_up "Moved up"
        | "move_down" -> handle_move Board.move_down "Moved down"
+       
+       (* Game Control *)
        | "restart" ->
            let next = Board.restart (!state).board in
            update_state ~board:next ~status:(Some "Game restarted. Best score preserved.") ()
@@ -162,6 +184,8 @@ let handle_action (req : Dream.request) : Dream.response Lwt.t =
             with
             | Invalid_argument msg ->
                 update_state ~status:(Some (Printf.sprintf "Undo failed: %s" msg)) ())
+       
+       (* AI Controls *)
        | "ai" -> handle_ai_move ()
        | "depth_inc" ->
            let new_depth = clamp_depth ((!state).ai_depth + 1) in
@@ -175,8 +199,9 @@ let handle_action (req : Dream.request) : Dream.response Lwt.t =
             | Some depth ->
                 let depth = clamp_depth depth in
                 update_state ~ai_depth:depth ~status:(Some (Printf.sprintf "AI depth: %d" depth)) ())
+       
+       (* Special Operations *)
        | "delete" ->
-           (* Accept both "position" (new UI) and legacy "pos" fields. *)
            let pos_field =
              match parse_int_field "position" json with
              | Some p -> Some p
@@ -196,6 +221,7 @@ let handle_action (req : Dream.request) : Dream.response Lwt.t =
   | _ -> Dream.respond ~status:`Bad_Request "Missing action field"
 
 
+(* --- SERVER ENTRY POINT --- *)
 let () =
   Dream.run
   @@ Dream.logger
