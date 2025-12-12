@@ -237,6 +237,7 @@
       .depth-group input[type="range"] { flex: 1; }
     </style>
   </head>
+  
   <body>
     <div class="game-container">
     <div class="game-header">
@@ -320,7 +321,7 @@
 
     /* --- STATE MANAGEMENT --- */
     const interactionState = {
-      mode: null,          // 'swap', 'delete', or null
+      mode: null,          // 'swap', 'delete', or null during normal play
       swapSelection: [],   // Stores positions of tiles selected for swapping
     };
 
@@ -398,32 +399,37 @@
       const board = document.getElementById("board");
       if (!board) return;
       board.innerHTML = "";
-
+    // flattens the 2d grid array, makes a div element for every number
+    
       grid.flat().forEach((value, index) => {
         const tile = document.createElement("div");
         tile.className = "tile";
         const position = index + 1;
         tile.dataset.pos = position;
-        tile.setAttribute("data-pos", position);
+        tile.setAttribute("data-pos", position); //set data-pos to tile so can track later
 
         const tileInner = document.createElement("div");
         tileInner.className = "tile-inner";
-
+        
+      // assigns tile colors and tile values 
         const { bg, color } = tileColors(value);
         tileInner.style.background = bg;
         tileInner.style.color = color;
         tileInner.textContent = value === 0 ? "" : value;
-
+      // appends tile to board
         tile.appendChild(tileInner);
         board.appendChild(tile);
       });
 
-      syncSelectionHighlights();
+      syncSelectionHighlights(); //rechecks which tiles selected to highlight accordingly
     }
 
     /* --- NETWORK CALLS --- */
+    // handles communication with webpage.ml
+
+    // wrapper around the browser fetch api 
     async function sendAction(action, payload = {}) {
-      const res = await fetch("/action", {
+      const res = await fetch("/action", { //send post request to /action with JSON body
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, ...payload }),
@@ -437,15 +443,16 @@
       return res.json();
     }
 
+
     function handleError(err) {
       console.error(err);
       const status = document.getElementById("status-text");
       status.textContent = err.message || "Unexpected server response";
     }
 
-    function updateUI(data) {
-      renderBoard(data.grid);
-      document.getElementById("score-value").textContent = data.score;
+    function updateUI(data) { // when server responds with new game state, this function updates
+      renderBoard(data.grid); // new board rendered
+      document.getElementById("score-value").textContent = data.score; // get all values
       document.getElementById("best-value").textContent = data.bestScore;
       document.getElementById("status-text").textContent = data.status;
       document.getElementById("depth-value").textContent = data.aiDepth;
@@ -457,7 +464,7 @@
       document.getElementById("delete-btn").disabled = data.deleteRemaining <= 0;
       document.getElementById("swap-btn").disabled = data.swapRemaining <= 0;
 
-      const gameOverBanner = document.getElementById("game-over-banner");
+      const gameOverBanner = document.getElementById("game-over-banner"); // for game over screen
       if (data.gameOver) {
         gameOverBanner.classList.add("visible");
       } else {
@@ -465,7 +472,7 @@
       }
     }
 
-    function runAction(action, payload = {}) {
+    function runAction(action, payload = {}) { // runs the action that is passed
       return sendAction(action, payload).then(updateUI).catch(handleError);
     }
 
@@ -577,40 +584,40 @@
     }
 
     function handleDeleteRequest() {
-      if (document.getElementById("delete-btn").disabled) {
+      if (document.getElementById("delete-btn").disabled) { // if no deletes then return
         setLocalStatus("Delete unavailable: no uses remaining this game.");
         return;
       }
-      if (interactionState.mode === "delete") {
+      if (interactionState.mode === "delete") { // if state already delete then cancel delete mode
         clearInteractionState();
         setLocalStatus("Delete mode cancelled.");
         return;
       }
-      startDeleteMode();
+      startDeleteMode(); // else start delete mode
     }
 
     function handleSwapRequest() {
       if (document.getElementById("swap-btn").disabled) {
-        setLocalStatus("Swap unavailable: no uses remaining this game.");
+        setLocalStatus("Swap unavailable: no uses remaining this game."); // if no swaps then return
         return;
       }
-      if (interactionState.mode === "swap") {
+      if (interactionState.mode === "swap") { // if already in swap mode then cancel swap mode
         clearInteractionState();
         setLocalStatus("Swap mode cancelled.");
         return;
       }
-      startSwapMode();
+      startSwapMode(); // else start swap mode
     }
 
     // Handles tile clicks during special modes (swap/delete)
     function handleBoardClick(event) {
-      if (!interactionState.mode) return;
+      if (!interactionState.mode) return; // if mode is null then do nothing
       const tile = event.target.closest(".tile");
-      if (!tile) return;
+      if (!tile) return; // if tile is 0 then do nothing
       const position = parseInt(tile.dataset.pos, 10);
-      if (!isValidPosition(position)) return;
+      if (!isValidPosition(position)) return; // if not a valid position then do nothing
 
-      if (interactionState.mode === "delete") {
+      if (interactionState.mode === "delete") { // if mode is delete then run the action delete on position
         runAction("delete", { position })
           .finally(() => {
             clearInteractionState();
@@ -618,7 +625,7 @@
         return;
       }
 
-      if (interactionState.mode === "swap") {
+      if (interactionState.mode === "swap") { // if mode is swap then run swap commands
         if (interactionState.swapSelection.length === 0) {
           interactionState.swapSelection = [position];
           syncSelectionHighlights();
@@ -629,14 +636,14 @@
         if (interactionState.swapSelection.length === 1) {
           const first = interactionState.swapSelection[0];
           if (first === position) {
-            return;
+            return; // if both the tiles have the same number then do nothing
           }
           interactionState.swapSelection.push(position);
           syncSelectionHighlights();
           const [a, b] = interactionState.swapSelection;
-          runAction("swap", { first: a, second: b })
+          runAction("swap", { first: a, second: b }) // else send the swap action to the server with the coordinates
             .finally(() => {
-              clearInteractionState();
+              clearInteractionState(); // then clear state
             });
         }
       }
