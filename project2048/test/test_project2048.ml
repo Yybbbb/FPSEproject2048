@@ -25,6 +25,50 @@ let board_of_grid (g : int list list) : Board.t =
   } in
   (Obj.magic rb : Board.t)
 
+(* SMART CHECKER:
+   Because Board.move_* functions automatically spawn a random tile (2 or 4)
+   after a valid move, we cannot check for simple equality.
+   
+   This function verifies that the actual result is identical to the 'expected'
+   grid, EXCEPT for exactly one newly spawned tile in a previously empty slot.
+*)
+let verify_grid_matches_except_spawn (expected : int list list) (actual : int list list) : unit =
+  let flat_exp = List.concat expected in
+  let flat_act = List.concat actual in
+  
+  (* Zips the lists and finds indices where they differ *)
+  let diffs = 
+    List.map2_exn flat_exp flat_act ~f:(fun e a -> (e, a))
+    |> List.filter ~f:(fun (e, a) -> e <> a)
+  in
+
+  match diffs with
+  | [] -> () (* Perfect match (happens if move resulted in NO change, so no spawn) *)
+  | [(e, a)] -> 
+      (* Exactly one difference found. 
+         It is valid ONLY if the expected slot was 0 (empty) 
+         and the actual slot is now 2 or 4 (spawned value). *)
+      if e = 0 && (a = 2 || a = 4) then () 
+      else failwith (Printf.sprintf "Invalid spawn! Expected slot to be 0 becoming 2/4, but got %d -> %d" e a)
+  | _ -> 
+      (* More than one difference means the move logic itself was wrong *)
+      failwith (Printf.sprintf "Grid mismatch! Found %d differences (should be 0 or 1).\nExpected:\n%s\nActual:\n%s" 
+        (List.length diffs)
+        (Sexp.to_string_hum (List.sexp_of_t (List.sexp_of_t Int.sexp_of_t) expected))
+        (Sexp.to_string_hum (List.sexp_of_t (List.sexp_of_t Int.sexp_of_t) actual)))
+
+(* Wrapper to run a specific test case *)
+let check_move (name : string) (input : int list list) (move_fn : Board.t -> Board.t) (expected : int list list) =
+  let b = board_of_grid input in
+  let b' = move_fn b in
+  let actual = Board.grid b' in
+  try
+    verify_grid_matches_except_spawn expected actual;
+    print_endline ("✓ " ^ name ^ ": PASS")
+  with Failure msg ->
+    print_endline ("✗ " ^ name ^ ": FAIL");
+    print_endline ("  Error: " ^ msg)
+
 (* Run the AI on a given grid with a configurable search depth. *)
 let run_ai ?(depth = 3) (g : int list list) : move option =
   let b = board_of_grid g in
@@ -127,6 +171,108 @@ let test_board_merge_logic () =
     else
       print_endline "✓ test_board_merge_logic: PASS"
 
+(* --- LEFT MOVES --- *)
+
+let test_left_slide () =
+  (* [0 2 0 0] -> [2 0 0 0] *)
+  check_move "Left: Simple Slide"
+    [ [0; 2; 0; 0]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0] ]
+    Board.move_left
+    [ [2; 0; 0; 0]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0] ]
+
+let test_left_merge () =
+  (* [2 2 0 0] -> [4 0 0 0] *)
+  check_move "Left: Simple Merge"
+    [ [2; 2; 0; 0]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0] ]
+    Board.move_left
+    [ [4; 0; 0; 0]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0] ]
+
+let test_left_merge_gap () =
+  (* [2 0 2 0] -> [4 0 0 0] (merges across empty space) *)
+  check_move "Left: Merge across gap"
+    [ [2; 0; 2; 0]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0] ]
+    Board.move_left
+    [ [4; 0; 0; 0]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0] ]
+
+let test_left_double_merge () =
+  (* [2 2 2 2] -> [4 4 0 0] (merges twice in one row) *)
+  check_move "Left: Double Merge"
+    [ [2; 2; 2; 2]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0] ]
+    Board.move_left
+    [ [4; 4; 0; 0]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0] ]
+
+let test_left_priority () =
+  (* [4 2 2 0] -> [4 4 0 0] (First 4 stays, subsequent 2s merge) *)
+  check_move "Left: Priority (Right Merge)"
+    [ [4; 2; 2; 0]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0] ]
+    Board.move_left
+    [ [4; 4; 0; 0]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0] ]
+
+let test_left_priority_2 () =
+  (* [2 2 4 0] -> [4 4 0 0] (Leftmost 2s merge first) *)
+  check_move "Left: Priority (Left Merge)"
+    [ [2; 2; 4; 0]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0] ]
+    Board.move_left
+    [ [4; 4; 0; 0]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0] ]
+
+
+(* --- RIGHT MOVES --- *)
+
+let test_right_slide () =
+  (* [2 0 0 0] -> [0 0 0 2] *)
+  check_move "Right: Simple Slide"
+    [ [2; 0; 0; 0]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0] ]
+    Board.move_right
+    [ [0; 0; 0; 2]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0] ]
+
+let test_right_merge () =
+  (* [0 0 2 2] -> [0 0 0 4] *)
+  check_move "Right: Simple Merge"
+    [ [0; 0; 2; 2]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0] ]
+    Board.move_right
+    [ [0; 0; 0; 4]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0] ]
+
+let test_right_stack () =
+  (* [2 2 4 8] -> [0 4 4 8] (2s merge into 4, others slide) *)
+  check_move "Right: Complex Stack"
+    [ [2; 2; 4; 8]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0] ]
+    Board.move_right
+    [ [0; 4; 4; 8]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0] ]
+
+
+(* --- UP MOVES --- *)
+
+let test_up_slide () =
+  (* Col 0: [0; 2; 0; 0] -> [2; 0; 0; 0] *)
+  check_move "Up: Simple Slide"
+    [ [0;0;0;0]; [2;0;0;0]; [0;0;0;0]; [0;0;0;0] ]
+    Board.move_up
+    [ [2;0;0;0]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0] ]
+
+let test_up_merge () =
+  (* Col 0: [2; 0; 2; 4] -> [4; 4; 0; 0] *)
+  check_move "Up: Merge Column"
+    [ [2;0;0;0]; [0;0;0;0]; [2;0;0;0]; [4;0;0;0] ]
+    Board.move_up
+    [ [4;0;0;0]; [4;0;0;0]; [0;0;0;0]; [0;0;0;0] ]
+
+
+(* --- DOWN MOVES --- *)
+
+let test_down_slide () =
+  (* Col 0: [2; 0; 0; 0] -> [0; 0; 0; 2] *)
+  check_move "Down: Simple Slide"
+    [ [2;0;0;0]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0] ]
+    Board.move_down
+    [ [0;0;0;0]; [0;0;0;0]; [0;0;0;0]; [2;0;0;0] ]
+
+let test_down_merge () =
+  (* Col 0: [2; 2; 0; 0] -> [0; 0; 0; 4] *)
+  check_move "Down: Merge Column"
+    [ [2;0;0;0]; [2;0;0;0]; [0;0;0;0]; [0;0;0;0] ]
+    Board.move_down
+    [ [0;0;0;0]; [0;0;0;0]; [0;0;0;0]; [4;0;0;0] ]
+    
 let test_game_over_true () =
   let g =
     [ [2; 4; 2; 4];
@@ -197,7 +343,7 @@ let test_spawn_condition () =
 
 
 (* ------------------------------------------------------------------------- *)
-(* Operate Logic Tests (NEW) *)
+(* Operate Logic Tests *)
 (* ------------------------------------------------------------------------- *)
 
 let test_operate_undo () =
@@ -282,6 +428,74 @@ let test_operate_swap () =
   end
 
 (* ------------------------------------------------------------------------- *)
+(* OPERATE TESTS *)
+(* ------------------------------------------------------------------------- *)
+
+let test_operate_undo_multiple () =
+  (* Setup: 
+     State 0: [2 0 0 0] ...
+     State 1: Move Right -> [0 0 0 2] (auto-spawn might happen, but we focus on prev_grid)
+     State 2: Move Left  -> [2 0 0 0] (or [4 ...] if spawn merged)
+     
+     If we undo from State 2, we should get back to State 1.
+  *)
+  let g = [[2; 0; 0; 0]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0]] in
+  let b0 = board_of_grid g in
+  
+  let b1 = Board.move_right b0 in
+  let b2 = Board.move_left b1 in
+  
+  (* Undo b2 should return b1's grid *)
+  let b_undo = Operate.undo b2 in
+  
+  if grids_equal (Board.grid b_undo) (Board.grid b1) then
+    print_endline "✓ test_operate_undo_multiple: PASS"
+  else
+    failwith "test_operate_undo_multiple: Undo failed to step back one move correctly."
+
+let test_operate_swap_bounds () =
+  let g = [[2; 4; 0; 0]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0]] in
+  let b = board_of_grid g in
+  
+  try
+    ignore (Operate.swap b 1 0); (* Pos 2 is 0 -> Invalid *)
+    failwith "test_operate_swap_bounds: Should have failed on invalid pos 0"
+  with
+  | Invalid_argument _ -> print_endline "✓ test_operate_swap_bounds: PASS"
+  | _ -> failwith "test_operate_swap_bounds: Wrong exception type"
+
+let test_operate_swap_same_pos () =
+  (* Swapping a tile with itself *)
+  let g = [[2; 0; 0; 0]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0]] in
+  let b = board_of_grid g in
+  
+  let b_swap = Operate.swap b 1 1 in
+  if grids_equal (Board.grid b_swap) g then
+    print_endline "✓ test_operate_swap_same_pos: PASS"
+  else
+    failwith "test_operate_swap_same_pos: Swapping same position changed the board?"
+
+let test_operate_preserves_score () =
+  (* Operations shouldn't reset the score to 0 *)
+  let g = [[2; 0; 0; 0]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0]] in
+  (* Hack to set initial score to 100 *)
+  let raw : raw_board = { grid = g; score = 100; prev_grid = g; prev_score = 90; best_score = 200 } in
+  let b = (Obj.magic raw : Board.t) in
+  
+  let b_del = Operate.delete b 1 in
+  if Board.score b_del <> 100 then
+    failwith "test_operate_preserves_score: Delete changed the current score";
+    
+  let raw2 : raw_board = { grid = [[2; 4; 0; 0]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0]]; score = 50; prev_grid = g; prev_score = 40; best_score = 100 } in
+  let b2 = (Obj.magic raw2 : Board.t) in
+  let b_swap = Operate.swap b2 1 2 in
+  
+  if Board.score b_swap <> 50 then
+    failwith "test_operate_preserves_score: Swap changed the current score"
+  else
+    print_endline "✓ test_operate_preserves_score: PASS"
+
+(* ------------------------------------------------------------------------- *)
 (* Entry point: run all tests *)
 (* ------------------------------------------------------------------------- *)
 
@@ -292,6 +506,24 @@ let () =
   test_ai_returns_valid_move ();
   
   print_endline "\n--- Board Logic Tests ---";
+  
+  test_left_slide ();
+  test_left_merge ();
+  test_left_merge_gap ();
+  test_left_double_merge ();
+  test_left_priority ();
+  test_left_priority_2 ();
+  
+  test_right_slide ();
+  test_right_merge ();
+  test_right_stack ();
+  
+  test_up_slide ();
+  test_up_merge ();
+  
+  test_down_slide ();
+  test_down_merge ();
+
   test_board_merge_logic ();
   test_game_over_true ();
   test_game_over_false ();
@@ -302,5 +534,9 @@ let () =
   test_operate_undo ();
   test_operate_delete ();
   test_operate_swap ();
+  test_operate_undo_multiple ();
+  test_operate_swap_bounds ();
+  test_operate_swap_same_pos ();
+  test_operate_preserves_score ();
   
   print_endline "\n🎉 All tests completed successfully."
