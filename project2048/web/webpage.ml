@@ -63,9 +63,7 @@ let json_of_board (board:Board.t) : Json.t =
     ; "status", `String (!state).status
     ; "gameOver", `Bool (Board.end_game board)
     ; "canUndo",
-      `Bool (
-        (board.prev_grid <> board.grid || board.prev_score <> board.score)
-        && Board.undo_remaining board > 0)
+      `Bool ((not (Board.is_initial_state board)) && Board.undo_remaining board > 0)
     ; "undoRemaining", `Int (Board.undo_remaining board)
     ; "deleteRemaining", `Int (Board.delete_remaining board)
     ; "swapRemaining", `Int (Board.swap_remaining board)
@@ -174,16 +172,20 @@ let handle_action (req : Dream.request) : Dream.response Lwt.t =
        | "fresh" ->
            state := initial_state
        | "undo" ->
-           (try
-              let next = Operate.undo (!state).board in
-              let remaining = Board.undo_remaining next in
-              update_state
-                ~board:next
-                ~status:(Some (Printf.sprintf "Undid last move. Undo left: %d" remaining))
-                ()
-            with
-            | Invalid_argument msg ->
-                update_state ~status:(Some (Printf.sprintf "Undo failed: %s" msg)) ())
+           let board = (!state).board in
+           if Board.is_initial_state board then
+             update_state ~status:(Some "Undo failed: already at initial grid") ()
+           else
+             (try
+                let next = Operate.undo board in
+                let remaining = Board.undo_remaining next in
+                update_state
+                  ~board:next
+                  ~status:(Some (Printf.sprintf "Undid last move. Undo left: %d" remaining))
+                  ()
+              with
+              | Invalid_argument msg ->
+                  update_state ~status:(Some (Printf.sprintf "Undo failed: %s" msg)) ())
        
        (* AI Controls *)
        | "ai" -> handle_ai_move ()

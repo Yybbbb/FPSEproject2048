@@ -174,6 +174,9 @@ let unchanged (old_state : t) (new_state : t) : bool =
   in
   same_grid && Int.equal old_state.score new_state.score
 
+let is_initial_state (state : t) : bool =
+  List.equal same_row state.prev_grid (empty_grid ())
+
 let zero_before_nonzero (row : int list) : bool = 
   let rec aux seen_zero = function
     | [] -> false

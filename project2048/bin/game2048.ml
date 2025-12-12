@@ -133,13 +133,16 @@ let rec main_loop (term : Notty_unix.Term.t) (state : game_state) (status : stri
     match Term.event term with
     | `Key (`ASCII 'q', _) -> ()
     | `Key (`ASCII 'u', _) ->
-        (try
-           let b' = Operate.undo board in
-           let remaining = Board.undo_remaining b' in
-           main_loop term { state with board = b' }
-             (Printf.sprintf "Undo to previous grid (%d left)" remaining)
-         with
-         | Invalid_argument msg -> main_loop term state msg)
+        if Board.is_initial_state board then
+          main_loop term state "Undo failed: already at initial grid"
+        else
+          (try
+             let b' = Operate.undo board in
+             let remaining = Board.undo_remaining b' in
+             main_loop term { state with board = b' }
+               (Printf.sprintf "Undo to previous grid (%d left)" remaining)
+           with
+           | Invalid_argument msg -> main_loop term state msg)
     | `Key (`ASCII 'd', _) ->
       (match read_input_int term state "Delete position (1-16): " with
       | Error msg -> main_loop term state msg

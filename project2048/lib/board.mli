@@ -24,6 +24,7 @@ val best_score : t-> int
 val undo_remaining : t -> int
 val delete_remaining : t -> int
 val swap_remaining : t -> int
+val is_initial_state : t -> bool
 val unchanged : t -> t -> bool
 val move_left  : t -> t
 val move_right : t -> t
@@ -40,5 +41,4 @@ val set_cell : int list list -> int -> int -> int -> int list list
 val add_random_tile : t -> t
 (** After a successful move, spawn 2 or 4 in an empty cell.
 *)
-
 

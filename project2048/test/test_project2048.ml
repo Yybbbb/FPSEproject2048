@@ -426,6 +426,22 @@ let test_operate_undo () =
   else
     print_endline "✓ test_operate_undo: PASS"
 
+let test_operate_undo_initial_state () =
+  let board = Board.new_game () in
+  try
+    ignore (Operate.undo board);
+    failwith "test_operate_undo_initial_state: Expected exception was not raised"
+  with
+  | Invalid_argument msg ->
+      if String.is_substring msg ~substring:"nothing to undo" then
+        print_endline "✓ test_operate_undo_initial_state: PASS"
+      else
+        failwith
+          (Printf.sprintf
+             "test_operate_undo_initial_state: Wrong exception message: %s" msg)
+  | _ ->
+      failwith "test_operate_undo_initial_state: Wrong exception type raised"
+
 let test_operate_undo_nothing () =
   (* Setup a board. board_of_grid sets prev_grid = grid, so history is identical. *)
   let g = [[2; 0; 0; 0]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0]] in
@@ -786,6 +802,7 @@ let () =
 
   print_endline "\n--- Operate Logic Tests ---";
   test_operate_undo ();
+  test_operate_undo_initial_state ();
   test_operate_undo_nothing ();
   test_operate_delete ();
   test_operate_swap ();

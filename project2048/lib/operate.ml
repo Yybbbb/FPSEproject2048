@@ -13,6 +13,7 @@ let tile_value (grid: int list list) (row: int) (col : int) : int =
 (* Undo: back to previous grid *)
 let undo (t : t) : t =
   if t.undo_remaining <= 0 then invalid_arg "undo: no uses remaining";
+  if Board.is_initial_state t then invalid_arg "undo: nothing to undo";
   let prev_snapshot = { t with grid = t.prev_grid; score = t.prev_score } in
   if Board.unchanged t prev_snapshot then invalid_arg "undo: nothing to undo";
   { t with
