@@ -3,4 +3,5 @@
  (modules board al operate)
  (libraries core unix)
  (wrapped false)
- (preprocess (pps ppx_jane)))
+ (preprocess (pps ppx_jane))
+ (instrumentation (backend bisect_ppx)))
