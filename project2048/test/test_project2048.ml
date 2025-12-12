@@ -8,9 +8,9 @@ open Core (* Used for List checks *)
 
 (* This type must exactly match Board.t in board.ml *)
 type raw_board = {
-  grid       : int list list;
-  score      : int;
-  prev_grid  : int list list;
+  grid  : int list list;
+  score : int;               (* NEW: running total score *)
+  prev_grid : int list list;
   prev_score : int;
   best_score : int;
   undo_remaining : int;
@@ -347,7 +347,61 @@ let test_spawn_condition () =
   else
     print_endline "✓ test_spawn_condition: PASS"
 
+(* ------------------------------------------------------------------------- *)
+(* INITIALIZATION & RESTART TESTS *)
+(* ------------------------------------------------------------------------- *)
 
+let test_new_game_and_restart () =
+  (* 1. Test NEW GAME *)
+  let b_new = Board.new_game () in
+  
+  (* Check that grid has exactly 2 non-zero tiles (standard start) *)
+  let flat_grid = List.concat (Board.grid b_new) in
+  let non_zeros = List.count flat_grid ~f:(fun x -> x > 0) in
+  if non_zeros <> 2 then
+    failwith (Printf.sprintf "new_game: Expected 2 starting tiles, found %d" non_zeros);
+
+  (* Check initial values *)
+  if Board.score b_new <> 0 then failwith "new_game: Score should be 0";
+  
+  (* Check powerups manually *)
+  if Board.undo_remaining b_new <> 3 then failwith "new_game: Undo should start at 3";
+  if Board.delete_remaining b_new <> 3 then failwith "new_game: Delete should start at 3";
+  if Board.swap_remaining b_new <> 3 then failwith "new_game: Swap should start at 3";
+
+  (* 2. Test RESTART (Preserves Best Score) *)
+  (* Create a 'played' state with a high score and used powerups *)
+  let raw_played = {
+    grid = [[2;2;2;2]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0]];
+    score = 100;
+    prev_grid = [];
+    prev_score = 90;
+    best_score = 5000; (* High score we want to keep *)
+    undo_remaining = 0; (* Exhausted powerups *)
+    delete_remaining = 0;
+    swap_remaining = 0;
+  } in
+  let b_played = (Obj.magic raw_played : Board.t) in
+  
+  (* Restart the game from this played state *)
+  let b_restarted = Board.restart b_played in
+
+  (* VERIFICATIONS *)
+  (* Score should reset to 0 *)
+  if Board.score b_restarted <> 0 then 
+    failwith "restart: Score did not reset to 0";
+    
+  (* Powerups should reset to 3 *)
+  if Board.undo_remaining b_restarted <> 3 then failwith "restart: Undo did not reset to 3";
+  if Board.delete_remaining b_restarted <> 3 then failwith "restart: Delete did not reset to 3";
+  if Board.swap_remaining b_restarted <> 3 then failwith "restart: Swap did not reset to 3";
+  
+  (* Best Score should persist! *)
+  if Board.best_score b_restarted <> 5000 then
+    failwith (Printf.sprintf "restart: Failed to preserve best_score. Expected 5000, got %d" (Board.best_score b_restarted));
+    
+  print_endline "✓ test_new_game_and_restart: PASS"
+  
 (* ------------------------------------------------------------------------- *)
 (* Operate Logic Tests *)
 (* ------------------------------------------------------------------------- *)
@@ -371,6 +425,22 @@ let test_operate_undo () =
     failwith "test_operate_undo: Undo failed to restore grid"
   else
     print_endline "✓ test_operate_undo: PASS"
+
+let test_operate_undo_nothing () =
+  (* Setup a board. board_of_grid sets prev_grid = grid, so history is identical. *)
+  let g = [[2; 0; 0; 0]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0]] in
+  let b = board_of_grid g in
+
+  try
+    ignore (Operate.undo b);
+    failwith "test_operate_undo_nothing: Expected exception was not raised"
+  with
+  | Invalid_argument msg ->
+      if String.is_substring msg ~substring:"nothing to undo" then
+        print_endline "✓ test_operate_undo_nothing: PASS"
+      else
+        failwith (Printf.sprintf "test_operate_undo_nothing: Wrong exception message: %s" msg)
+  | _ -> failwith "test_operate_undo_nothing: Wrong exception type raised"
 
 let test_operate_delete () =
   let g = 
@@ -433,9 +503,91 @@ let test_operate_swap () =
     | _ -> failwith "test_operate_swap: Raised wrong exception type"
   end
 
-(* ------------------------------------------------------------------------- *)
-(* OPERATE TESTS *)
-(* ------------------------------------------------------------------------- *)
+
+let test_operate_exceptions () =
+  (* Setup a standard board *)
+  let g = [[2; 4; 0; 0]; [0;0;0;0]; [0;0;0;0]; [0;0;0;0]] in
+  let b = board_of_grid g in
+  
+  (* Helper to modify raw fields safely *)
+  let set_raw_field b field_setter =
+    let raw = (Obj.magic b : raw_board) in
+    let new_raw = field_setter raw in
+    (Obj.magic new_raw : Board.t)
+  in
+
+  (* 1. Test Undo: Nothing to undo *)
+  begin try
+    ignore (Operate.undo b);
+    failwith "Expected 'undo: nothing to undo' exception"
+  with
+  | Invalid_argument msg when String.is_substring msg ~substring:"nothing to undo" -> ()
+  | _ -> failwith "Wrong exception for undoing unchanged board"
+  end;
+
+  (* 2. Test Undo: Limit Reached *)
+  let b_no_undo = set_raw_field b (fun r -> { r with undo_remaining = 0 }) in
+  begin try
+    ignore (Operate.undo b_no_undo);
+    failwith "Expected 'undo: no uses remaining' exception"
+  with
+  | Invalid_argument msg when String.is_substring msg ~substring:"no uses remaining" -> ()
+  | _ -> failwith "Wrong exception for undo limit"
+  end;
+
+  (* 3. Test Delete: Limit Reached *)
+  let b_no_del = set_raw_field b (fun r -> { r with delete_remaining = 0 }) in
+  begin try
+    ignore (Operate.delete b_no_del 1);
+    failwith "Expected 'delete: no uses remaining' exception"
+  with
+  | Invalid_argument msg when String.is_substring msg ~substring:"no uses remaining" -> ()
+  | _ -> failwith "Wrong exception for delete limit"
+  end;
+
+  (* 4. Test Delete: Invalid Position *)
+  begin try
+    ignore (Operate.delete b 0);
+    failwith "Expected exception for delete pos 0"
+  with Invalid_argument _ -> ()
+  end;
+
+  (* 5. Test Delete: Already Empty *)
+  begin try
+    ignore (Operate.delete b 3); (* Pos 3 is (0,2) which is 0 *)
+    failwith "Expected 'delete: tile is already empty' exception"
+  with
+  | Invalid_argument msg when String.is_substring msg ~substring:"already empty" -> ()
+  | _ -> failwith "Wrong exception for deleting empty tile"
+  end;
+
+  (* 6. Test Swap: Limit Reached *)
+  let b_no_swap = set_raw_field b (fun r -> { r with swap_remaining = 0 }) in
+  begin try
+    ignore (Operate.swap b_no_swap 1 2);
+    failwith "Expected 'swap: no uses remaining' exception"
+  with
+  | Invalid_argument msg when String.is_substring msg ~substring:"no uses remaining" -> ()
+  | _ -> failwith "Wrong exception for swap limit"
+  end;
+
+  (* 7. Test Swap: Invalid Position *)
+  begin try
+    ignore (Operate.swap b 1 17);
+    failwith "Expected exception for swap pos 17"
+  with Invalid_argument _ -> ()
+  end;
+
+  (* 8. Test Swap: Tile Value is 0 *)
+  begin try
+    ignore (Operate.swap b 1 3);
+    failwith "Expected 'swap: tile value can not be 0' exception"
+  with
+  | Invalid_argument msg when String.is_substring msg ~substring:"can not be 0" -> ()
+  | _ -> failwith "Wrong exception for swapping empty tile"
+  end;
+
+  print_endline "✓ test_operate_exceptions: PASS"
 
 let test_operate_undo_multiple () =
   (* Setup: 
@@ -630,9 +782,11 @@ let () =
   test_game_over_false ();
   test_move_up ();
   test_spawn_condition ();
+  test_new_game_and_restart ();
 
   print_endline "\n--- Operate Logic Tests ---";
   test_operate_undo ();
+  test_operate_undo_nothing ();
   test_operate_delete ();
   test_operate_swap ();
   test_operate_undo_multiple ();
@@ -640,5 +794,6 @@ let () =
   test_operate_swap_same_pos ();
   test_operate_preserves_score ();
   test_special_usage_limits ();
-  
+  test_operate_exceptions ();
+
   print_endline "\n🎉 All tests completed successfully."
