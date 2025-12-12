@@ -174,40 +174,62 @@ let unchanged (old_state : t) (new_state : t) : bool =
   in
   same_grid && Int.equal old_state.score new_state.score
 
-let move_dir (dir : direction) (state:t) : t =
-  let m = state.grid in
-  let adjusted = adjust dir m in
-  let moved_adjusted, gained = movement_left adjusted in
-  let new_m = unadjust dir moved_adjusted in
-  let new_score = state.score + gained in
-  
-  (* Construct the state as if the move happened *)
-  let moved_state =
-    { state with
-      grid = new_m;
-      score = new_score;
-      prev_grid = m;
-      prev_score = state.score;
-      best_score = Int.max state.best_score new_score
-    }
+let zero_before_nonzero (row : int list) : bool = 
+  let rec aux seen_zero = function
+    | [] -> false
+    | x :: xs ->
+      if Int.equal x 0 then aux true xs
+      else if seen_zero then true
+      else aux seen_zero xs
   in
+  aux false row
 
-  (* If the move did nothing, return original 't'.
-     If it changed something, spawn a random tile on 'moved_state'. *)
-  if unchanged state moved_state then 
-    state
-  else 
-    add_random_tile moved_state
+let rec adjacent_equal (row : int list) : bool =
+  match row with
+  | x :: y :: rest ->
+    if Int.equal x y && (not (Int.equal x 0))
+      then true
+    else
+      adjacent_equal (y :: rest)
+  | _ -> false  
+
+
+let can_move_row_left(row : int list) : bool =
+  zero_before_nonzero row || adjacent_equal row
+
+let can_move (dir: direction) (grid: int list list) : bool = 
+  let adjusted = adjust dir grid in
+  List.exists adjusted ~f:can_move_row_left
+
+let move_dir (dir : direction) (state:t) : t =
+  let old_grid = state.grid in
+  if not (can_move dir old_grid) then state
+  else
+    let adjusted = adjust dir old_grid in
+    let moved_adjusted, gained = movement_left adjusted in
+    let new_m = unadjust dir moved_adjusted in
+    let new_score = state.score + gained in
+  
+    (* Construct the state as if the move happened *)
+    let moved_state =
+      { state with
+        grid = new_m;
+        score = new_score;
+        prev_grid = old_grid;
+        prev_score = state.score;
+        best_score = Int.max state.best_score new_score
+      }
+    in
+    (* If the move did nothing, return original 't'.
+      If it changed something, spawn a random tile on 'moved_state'. *)
+      add_random_tile moved_state
 
 let end_game (state : t) : bool =
-  let t_left  = move_dir Left  state in
-  let t_right = move_dir Right state in
-  let t_up    = move_dir Up    state in
-  let t_down  = move_dir Down  state in
-  unchanged state t_left
-  && unchanged state t_right
-  && unchanged state t_up
-  && unchanged state t_down
+  let grid = state.grid in
+  not (can_move Left grid 
+    || can_move Right grid 
+    || can_move Up grid
+    || can_move Down grid)
 
 let move_left  t = move_dir Left t
 let move_right t = move_dir Right t
