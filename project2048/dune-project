@@ -1,29 +1,42 @@
-(lang dune 3.20)
+(lang dune 3.11)
 
 (name project2048)
 
-(generate_opam_files false)
-
-
+(generate_opam_files true)
 
 (source
- (github username/reponame))
+ (github username/project2048))
 
-(authors "Author Name <author@example.com>")
+(authors "Your Name <author@example.com>")
 
-(maintainers "Maintainer Name <maintainer@example.com>")
+(maintainers "Your Name <maintainer@example.com>")
 
-(license LICENSE)
+(license MIT)
 
 (documentation https://url/to/documentation)
 
 (package
  (name project2048)
- (allow_empty)
- (synopsis "A short synopsis")
- (description "A longer description")
- (depends ocaml)
- (tags
-  ("add topics" "to describe" your project)))
+ (synopsis "A 2048 game implementation with Terminal and Web UIs")
+ (description "A full feature 2048 game written in OCaml. It includes a core game engine, a terminal UI using Notty, a web UI using Dream, and an Expectimax AI solver.")
+ (depends
+  ; Core language and build system
+  (ocaml (>= 4.14.0))
+  (dune (>= 3.11))
+  
+  ; Standard utility library (used everywhere)
+  (core (>= 0.16.0))
+  (ppx_jane (>= 0.16.0)) ; Required for Core's syntax extensions
 
-; See the complete stanza docs at https://dune.readthedocs.io/en/stable/reference/dune-project/index.html
+  ; Terminal UI libraries
+  (notty (>= 0.2.3))
+  
+  ; Web Server libraries
+  (dream (>= 1.0.0~alpha5))
+  (yojson (>= 2.1.0))
+  (lwt (>= 5.6.0))
+  (lwt_ppx (>= 2.1.0))
+
+  ; Testing and Coverage (only needed when running tests)
+  (bisect_ppx (and :with-test (>= 2.8.3)))
+ ))
