@@ -27,3 +27,9 @@ dune exec web/webpage.exe
 5. The frontend webpage and UI in web/.
 6. Per-game usage limits (3 per game) for undo/delete/swap with remaining counts shown in both CLI and web UIs.
 
+## Interface:
+<img width="462" height="636" alt="image" src="https://github.com/user-attachments/assets/84c9280a-5291-4dfa-b527-443695166c8b" />
+
+## Test Coverage:
+<img width="462" height="422" alt="image" src="https://github.com/user-attachments/assets/f7547ec1-3f27-4a70-ba9b-ad368dd7d6b4" />
+
