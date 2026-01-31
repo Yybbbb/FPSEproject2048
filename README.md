@@ -1,4 +1,4 @@
-# FPSEproject2048
+# Functional Programming: 2048 in OCaml
 
 ## Usage
 Go into project2048 folder:
